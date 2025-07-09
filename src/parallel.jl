@@ -1,6 +1,6 @@
 using Base.Threads
-"Assign start and end index to the respective processor"
-function vector_chunk_ix(N, N_procs, id_proc)
+
+@everywhere function vector_chunk_ix(N, N_procs::Int, id_proc)
 	chunk = trunc(Int, (N+N_procs-1)/N_procs)
 	i1    = chunk*id_proc
 	i0    = i1-chunk+1
