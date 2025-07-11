@@ -69,68 +69,24 @@ function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag =
 end
 
 
-NVTX.@annotate function AMG_th!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
-	A = AMG.levels[l].A
+function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
-	if l < AMG.n_levels
-		r = AMG.levels[l].r
-		P = AMG.levels[l].P
-		Pᵀ = AMG.levels[l].Pᵀ
-		smooth_th!(AMG, l, n_iter)
-		# display(x)
-		residuals_th!(r, b, A, x) # r = b - A⋅x (residuals)
-		CSR_mul_th!(AMG.levels[l+1].b, Pᵀ, r) # bₗ₊₁ = Pᵀ⋅r (restriction) 
-		AMG.levels[l+1].x .= 0 # <================================================================== si
-		AMG_th!(AMG, l + 1, n_iter) # then in xₗ₊₁ we have the correction at level l+1
-		CSR_mul_th!(r, P, AMG.levels[l+1].x) # P⋅xₗ₊₁ (interpolation), we use r to store it
-		x .+= r
-		smooth_th!(AMG, l, n_iter)
-	else
-		ldiv!(x, AMG.A₀, b)
-	end
-	return nothing
-end
-# MG cycle
-NVTX.@annotate function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
-	A = AMG.levels[l].A
-	x = AMG.levels[l].x
-	b = AMG.levels[l].b
-	if l < AMG.n_levels
-		r = AMG.levels[l].r
-		P = AMG.levels[l].P
-		Pᵀ = AMG.levels[l].Pᵀ
-		smooth!(AMG, l, n_iter)
-		# display(x)
-		residuals!(r, b, A, x) # r = b - A⋅x (residuals)
-		CSR_mul!(AMG.levels[l+1].b, Pᵀ, r) # bₗ₊₁ = Pᵀ⋅r (restriction) 
-		AMG.levels[l+1].x .= 0 # <================================================================== si
-		AMG!(AMG, l + 1, n_iter) # then in xₗ₊₁ we have the correction at level l+1
-		CSR_mul!(r, P, AMG.levels[l+1].x) # P⋅xₗ₊₁ (interpolation), we use r to store it
-		x .+= r
-		smooth!(AMG, l, n_iter)
-	else
-		ldiv!(x, AMG.A₀, b)
-	end
-	return nothing
-end
 
-function AMG_om!(AMG::AMG_data{Tv, Ti}, l, n_iter, ω::Tv) where {Tv, Ti}
-	A = AMG.levels[l].A
-	x = AMG.levels[l].x
-	b = AMG.levels[l].b
 	if l < AMG.n_levels
 		r = AMG.levels[l].r
-		P = AMG.levels[l].P
 		Pᵀ = AMG.levels[l].Pᵀ
-		smooth_from_A!(AMG, l, n_iter, ω)
-		residuals!(r, b, A, x) # r = b - A⋅x (residuals)
-		CSR_mul!(AMG.levels[l+1].b, Pᵀ, r) # bₗ₊₁ = Pᵀ⋅r (restriction)
-		AMG.levels[l+1].x .= 0 # <================================================================== si
-		AMG_om!(AMG, l + 1, n_iter, ω) # then in xₗ₊₁ we have the correction at level l+1
-		CSR_mul!(r, P, AMG.levels[l+1].x) # P⋅xₗ₊₁ (interpolation), we use r to store it
-		x .+= r
-		smooth_from_A!(AMG, l, n_iter, ω)
+
+		smooth!(AMG, l, n_iter)
+		residuals!(AMG, l)
+		CSR_mul!(AMG.levels[l+1].b, Pᵀ, r)
+
+		# Next level of AMG
+		AMG.levels[l+1].x .= 0
+		AMG!(AMG, l + 1, n_iter)
+
+		correction!(AMG, l)
+		smooth!(AMG, l, n_iter)
 	else
 		ldiv!(x, AMG.A₀, b)
 	end
@@ -157,6 +113,7 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter, workers::Vector{Int}
 
 
 		# compute new vector x
+		# Consider using pmap! to perform distributed computation
 		for (i, pid) ∈ enumerate(workers)
 			futures[i] = @spawnat pid smooth_distributed(x, b, M, Md, n_iter, pid, n_workers)
 		end
@@ -212,83 +169,43 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter, workers::Vector{Int}
 end
 
 "Perform computation of smoothing and residuals on more processors and call itself iteratively"
-function AMG_threads_v1!(AMG::AMG_data{Tv, Ti}, l, n_iter, n_threads, vfinished) where {Tv, Ti}
-	A = AMG.levels[l].A
+function AMG_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter, n_threads) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
 
 	if l < AMG.n_levels
 		r = AMG.levels[l].r
-		P = AMG.levels[l].P
 		Pᵀ = AMG.levels[l].Pᵀ
+		y = AMG.levels[l].xJacobi
 
-		@threads for thread ∈ 1:n_threads # can be parallelized by returning a portion of vector x and then reassemble it
-			smooth_threads!(AMG, l, n_iter, thread, n_threads)
+		# fix this method: write into xJacobi and then copy at the end
+		# can be parallelized by returning a portion of vector x and then reassemble it
+		for _ ∈ 1:n_iter
+			@threads for thread ∈ 1:n_threads
+				smooth_threads!(AMG, l, thread, n_threads)
+			end
+			x .= y
 		end
-
-		@threads for thread ∈ 1:n_threads # return r to parallelize
-			residuals_threads!(r, b, A, x, thread, n_threads)
-		end
-
-		@threads for thread ∈ 1:n_threads # return AMG.levels[l+1].b to parallelize
-			CSR_mul_threads!(AMG.levels[l+1].b, Pᵀ, r, thread, n_threads)
-		end
+		residuals_threads!(AMG, l, n_threads)
+		CSR_mul_threads!(AMG.levels[l+1].b, Pᵀ, r, n_threads)
 
 		AMG.levels[l+1].x .= 0
-
-		AMG_threads_v1!(AMG, l + 1, n_iter, n_threads, vfinished) # recursive call, need to broadcast info again
-
-		@threads for thread ∈ 1:n_threads # Can be parallelized by presenting current and previous level x
-			correction_threads!(x, P, AMG.levels[l+1].x, thread, n_threads)
+		if length(AMG.levels[l+1].x) < 50_000
+			AMG!(AMG, l+1, n_iter)
+		else
+			AMG_threads!(AMG, l + 1, n_iter, n_threads)
 		end
 
-		@threads for thread ∈ 1:n_threads
-			smooth_threads!(AMG, l, n_iter, thread, n_threads)
+		correction_threads!(AMG, l, n_threads)
+		# qui esplode dopo la 5 iterazione
+		for _ ∈ 1:n_iter
+			@threads for thread ∈ 1:n_threads
+				smooth_threads!(AMG, l, thread, n_threads)
+			end
+			x .= y
 		end
-
 	else
 		ldiv!(x, AMG.A₀, b)
-
-	end
-	return nothing
-end
-
-function AMG_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter, thread, n_threads, vfinished) where {Tv, Ti}
-	A = AMG.levels[l].A
-	x = AMG.levels[l].x
-	b = AMG.levels[l].b
-	idle_work = floor(500 / l) # Boh, a caso ... thread_idle_work(x, n_threads)
-
-	if l < AMG.n_levels
-		r = AMG.levels[l].r
-		P = AMG.levels[l].P
-		Pᵀ = AMG.levels[l].Pᵀ
-
-		smooth_threads!(AMG, l, n_iter, thread, n_threads)
-		sync_threads!(thread, n_threads, vfinished, idle_work)
-
-		residuals_threads!(r, b, A, x, thread, n_threads)
-		sync_threads!(thread, n_threads, vfinished, idle_work)
-
-		CSR_mul_threads!(AMG.levels[l+1].b, Pᵀ, r, thread, n_threads)
-		if thread == 1
-			AMG.levels[l+1].x .= 0
-		end
-		sync_threads!(thread, n_threads, vfinished, idle_work)
-
-		AMG_threads!(AMG, l + 1, n_iter, thread, n_threads, vfinished)
-
-		correction_threads!(x, P, AMG.levels[l+1].x, thread, n_threads)
-		sync_threads!(thread, n_threads, vfinished, idle_work)
-
-		smooth_threads!(AMG, l, n_iter, thread, n_threads)
-		sync_threads!(thread, n_threads, vfinished, idle_work)
-
-	else
-		if thread == 1
-			ldiv!(x, AMG.A₀, b)
-		end
-		sync_threads!(thread, n_threads, vfinished, idle_work)
 	end
 	return nothing
 end

@@ -17,34 +17,44 @@ A = Laplace_2D_9P(1000)
 # interpolation_flag:
 # 1 : direct interpolation
 # 2 : standard interpolation
-@time AMG_A = AMG_initialize(A, θ, ω, interpolation_flag = 2)
-function main()
+AMG_A = AMG_initialize(A, θ, ω, interpolation_flag = 2)
 
-	# Example of RHS filled with 1:  b = [1 1 ... 1 1]ᵀ
-	AMG_A.levels[1].b .= A'*ones(size(A, 1))
-	AMG_A.levels[1].x .= 0 # <= initial guess
+# Example of RHS filled with 1:  b = [1 1 ... 1 1]ᵀ
+x0 = rand(size(A, 1))
+AMG_A.levels[1].b .= A'*ones(size(A, 1))
+AMG_A.levels[1].x .= 0 # <= initial guess
 
-	n_smooth   = 1
-	N_AMG_iter = 20
-	#r0 = AMG_normalized_residuals(AMG_A)
+n_smooth   = 1
+N_AMG_iter = 1
+#r0 = AMG_normalized_residuals(AMG_A)
 
-	n_threads = nthreads() # n_threads = 1 to measure speedup
-	vfinished = zeros(Bool, n_threads)
+n_threads = nthreads() # n_threads = 1 to measure speedup
 
-	t0 = time()
-
-	for _ ∈ 1:N_AMG_iter
-		AMG_threads_v1!(AMG_A, 1, n_smooth, n_threads, vfinished)
+t0 = time()
+x0_in = copy(x0)
+function main(x_in)
+	iter = 0
+	comtinueCondition = true
+	xᵢ = copy(AMG_A.levels[1].x)
+	A = AMG_A.levels[1].A
+	x = AMG_A.levels[1].x
+	x .= x_in
+	b = AMG_A.levels[1].b
+	while comtinueCondition
+		AMG_threads!(AMG_A, 1, n_smooth, n_threads)
+		mul!(xᵢ, A', x)
+		xᵢ .-= b
+		comtinueCondition = norm(xᵢ) > 1e-10
+		iter += 1
 	end
+	# t1 = time()
+	# r1 = AMG_normalized_residuals(AMG_A)
+	# fct = r1 ^ (1/N_AMG_iter)
 
-	t1 = time()
-	r1 = AMG_normalized_residuals(AMG_A)
-	fct = r1 ^ (1/N_AMG_iter)
-
-	println(" ")
-	@printf("Time for %d AMG iterations (%.1e unknowns): %.2fs\n", N_AMG_iter, size(A, 1), t1-t0)
-	@printf("Final normalized residual: %.2e\n", r1)
-	@printf("Mean reduction factor: %.3f\n", fct)
+	# println(" ")
+	# @printf("Time for %d AMG iterations (%.1e unknowns): %.2fs\n", N_AMG_iter, size(A, 1), t1-t0)
+	# @printf("Final normalized residual: %.2e\n", r1)
+	# @printf("Mean reduction factor: %.3f\n", fct)
 end
 # Only run main if this file is executed directly
 if abspath(PROGRAM_FILE) == @__FILE__

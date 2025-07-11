@@ -24,33 +24,33 @@ A = Laplace_2D_9P(1000)
 AMG_A = AMG_initialize(A, θ, ω, interpolation_flag = 2)
 
 
+
+# Example of RHS filled with 1:  b = [1 1 ... 1 1]ᵀ
+AMG_A.levels[1].b .= A'*ones(size(A, 1))
+AMG_A.levels[1].x .= 0 # <= initial guess
+
+n_smooth   = 1
+N_AMG_iter = 20
+#r0 = AMG_normalized_residuals(AMG_A)
+
+# n_threads = nworkers() # n_threads = 1 to measure speedup
+
+t0 = time()
+
 function main()
-
-	# Example of RHS filled with 1:  b = [1 1 ... 1 1]ᵀ
-	AMG_A.levels[1].b .= A'*ones(size(A, 1))
-	AMG_A.levels[1].x .= 0 # <= initial guess
-
-	n_smooth   = 1
-	N_AMG_iter = 20
-	#r0 = AMG_normalized_residuals(AMG_A)
-
-	# n_threads = nworkers() # n_threads = 1 to measure speedup
-
-	t0 = time()
-
 	for _ ∈ 1:N_AMG_iter
 		AMG_distributed!(AMG_A, 1, n_smooth, workers())
 	end
-
-	t1 = time()
-	r1 = AMG_normalized_residuals(AMG_A)
-	fct = r1 ^ (1/N_AMG_iter)
-
-	println(" ")
-	@printf("Time for %d AMG iterations (%.1e unknowns): %.2fs\n", N_AMG_iter, size(A, 1), t1-t0)
-	@printf("Final normalized residual: %.2e\n", r1)
-	@printf("Mean reduction factor: %.3f\n", fct)
 end
+
+t1 = time()
+r1 = AMG_normalized_residuals(AMG_A)
+fct = r1 ^ (1/N_AMG_iter)
+
+println(" ")
+@printf("Time for %d AMG iterations (%.1e unknowns): %.2fs\n", N_AMG_iter, size(A, 1), t1-t0)
+@printf("Final normalized residual: %.2e\n", r1)
+@printf("Mean reduction factor: %.3f\n", fct)
 
 # Only run main if this file is executed directly
 if abspath(PROGRAM_FILE) == @__FILE__

@@ -1,6 +1,6 @@
 using Distributed
 
-@everywhere using SparseArrays, SuiteSparse, LinearAlgebra, Printf, CUDA, NVTX
+@everywhere using SparseArrays, SuiteSparse, LinearAlgebra, Printf
 
 include("src/ijv_post.jl")
 include("src/queue.jl")
