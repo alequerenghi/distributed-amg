@@ -36,17 +36,17 @@ x0_in = rand(size(A, 1))
 
 function main(x_in)
 	iter = 0
-	comtinueCondition = true
+	continue_cond = true
 	xᵢ = copy(AMG_A.levels[1].x)
 	A = AMG_A.levels[1].A
 	x = AMG_A.levels[1].x
 	x .= x_in
 	b = AMG_A.levels[1].b
-	while comtinueCondition
+	while continue_cond
 		AMG!(AMG_A, 1, n_smooth)
 		mul!(xᵢ, A', x)
 		xᵢ .-= b
-		comtinueCondition = norm(xᵢ) > 1e-10
+		continue_cond = norm(xᵢ) > 1e-10
 		iter += 1
 	end
 	println(iter)

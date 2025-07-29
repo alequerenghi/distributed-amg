@@ -93,74 +93,70 @@ function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	return nothing
 end
 
+function copy_portions!(result::Vector{Tv}, v::Vector{Vector{Tv}}) where {Tv}
+	@assert length(result) == sum(length, v)
+	pos = 1
+	for subv ∈ v
+		copyto!(result, pos, subv, 1, length(subv))
+		pos += length(subv)
+	end
+	return nothing
+end
+
 "Perform computation of smoothing and residuals on more processors and call itself iteratively"
-function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter, workers::Vector{Int}) where {Tv, Ti}
+function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
-	n_workers = length(workers)
-	futures = Vector{Future}(undef, n_workers)
 
 	if l < AMG.n_levels
-		A = AMG.levels[l].A
 		r = AMG.levels[l].r
-		P = AMG.levels[l].P
-		Pᵀ = AMG.levels[l].Pᵀ
-		M = AMG.levels[l].M
-		Md = AMG.levels[l].Md
-		nrows = size(AMG.levels[l].M, 2)
 		xₗ₊₁ = AMG.levels[l+1].x
 		bₗ₊₁ = AMG.levels[l+1].b
 
+		results = Vector{Vector{Tv}}(undef, nworkers())
 
 		# compute new vector x
 		# Consider using pmap! to perform distributed computation
-		for (i, pid) ∈ enumerate(workers)
-			futures[i] = @spawnat pid smooth_distributed(x, b, M, Md, n_iter, pid, n_workers)
-		end
-		for (i, pid) ∈ enumerate(workers)
-			i1, i2 = vector_chunk_ix(nrows, n_workers, pid)
-			x[i1:i2] = fetch(futures[i])
+		for _ in 1:n_iter
+			@sync for (i, pid) ∈ enumerate(workers())
+				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, b, l, pid)
+			end
+			copy_portions!(x, results)
 		end
 
 		# compute residuals
-		for (i, pid) ∈ enumerate(workers)
-			futures[i] = @spawnat pid residuals_distributed(r, b, A, x, pid, n_workers)
+		@sync for (i, pid) ∈ enumerate(workers())
+			@async results[i] = remotecall_fetch(residuals_distributed, pid, x, b, l, pid)
 		end
-		for (i, pid) ∈ enumerate(workers)
-			i1, i2 = vector_chunk_ix(nrows, n_workers, pid)
-			r[i1:i2] = fetch(futures[i])
-		end
+		copy_portions!(r, results)
 
 		# compute csr
-		for (i, pid) ∈ enumerate(workers)
-			futures[i] = @spawnat pid CSR_mul_distributed(bₗ₊₁, Pᵀ, r, pid, n_workers)
+		@sync for (i, pid) ∈ enumerate(workers())
+			@async results[i] = remotecall_fetch(next_b_distributed, pid, r, l, pid)
 		end
-		for (i, pid) ∈ enumerate(workers)
-			i1, i2 = vector_chunk_ix(size(Pᵀ, 2), n_workers, pid)
-			bₗ₊₁[i1:i2] = fetch(futures[i])
-		end
+		copy_portions!(bₗ₊₁, results)
+		# CSR_mul!(bₗ₊₁, Pᵀ, r)
 
 		xₗ₊₁ .= 0
-
 		# recursive call, need to broadcast info again
-		AMG_distributed!(AMG, l + 1, n_iter, workers)
+		if length(xₗ₊₁) < 100_000
+			AMG!(AMG, l+1, n_iter)
+		else
+			AMG_distributed!(AMG, l + 1, n_iter)
+		end
 
 		# compute correction
-		for (i, pid) ∈ enumerate(workers)
-			futures[i] = @spawnat pid correction_distributed(x, P, xₗ₊₁, pid, n_workers)
+		@sync for (i, pid) ∈ enumerate(workers())
+			@async results[i] = remotecall_fetch(correction_distributed, pid, x, xₗ₊₁, l, pid)
 		end
-		for (i, pid) ∈ enumerate(workers)
-			i1, i2 = vector_chunk_ix(nrows, n_workers, pid)
-			x[i1:i2] = fetch(futures[i])
-		end
+		copy_portions!(x, results)
 
 		# smoothing operation
-		for (i, pid) ∈ enumerate(workers)
-			futures[i] = @spawnat pid smooth_distributed(x, b, M, Md, n_iter, pid, n_workers)
-		end
-		for (i, pid) ∈ enumerate(workers)
-			i1, i2 = vector_chunk_ix(nrows, n_workers, pid)
-			x[i1:i2] = fetch(futures[i])
+		for _ in 1:n_iter
+			@sync for (i, pid) ∈ enumerate(workers())
+				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, b, l, pid)
+			end
+			copy_portions!(x, results)
 		end
 	else
 		ldiv!(x, AMG.A₀, b)
