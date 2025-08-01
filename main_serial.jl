@@ -24,7 +24,7 @@ AMG_A.levels[1].b .= A'*x0
 AMG_A.levels[1].x .= 0 # <= initial guess  1.this is the result that have to be returned
 
 n_smooth   = 1  # number of (pre and post) smoothing iterations
-N_AMG_iter = 1 # number of AMG iterations
+N_AMG_iter = 20 # number of AMG iterations
 r0         = AMG_normalized_residuals(AMG_A)
 t0         = time()
 # AMG iterations
@@ -34,23 +34,29 @@ t0         = time()
 x0_in = rand(size(A, 1))
 
 
-function main(x_in)
-	iter = 0
-	continue_cond = true
-	xᵢ = copy(AMG_A.levels[1].x)
-	A = AMG_A.levels[1].A
-	x = AMG_A.levels[1].x
-	x .= x_in
-	b = AMG_A.levels[1].b
-	while continue_cond
+function main()
+	for _ in 1:22
+		# iter = 0
+		# continue_cond = true
+		# xᵢ = copy(AMG_A.levels[1].x)
+		# A = AMG_A.levels[1].A
+		# x = AMG_A.levels[1].x
+		# x .= x_in
+		# b = AMG_A.levels[1].b
+		# while continue_cond
 		AMG!(AMG_A, 1, n_smooth)
-		mul!(xᵢ, A', x)
-		xᵢ .-= b
-		continue_cond = norm(xᵢ) > 1e-10
-		iter += 1
+		mul!(AMG_A.levels[1].r, AMG_A.levels[1].A', AMG_A.levels[1].x)
+		@show norm(AMG_A.levels[1].r .- AMG_A.levels[1].b)
 	end
-	println(iter)
-	#AMG_om!(AMG_A, 1, n_smooth, ω)
+	# 		mul!(xᵢ, A', x)
+	# 	xᵢ .-= b
+	# 	val = norm(xᵢ)
+	# 	println(val)
+	# 	continue_cond = val > 1e-10
+	# 	iter += 1
+	# end
+	# println(iter)
+	# AMG_om!(AMG_A, 1, n_smooth, ω)
 
 	# t1 = time()
 	# r1 = AMG_normalized_residuals(AMG_A)

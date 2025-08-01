@@ -32,20 +32,9 @@ n_threads = nthreads() # n_threads = 1 to measure speedup
 
 t0 = time()
 x0_in = copy(x0)
-function main(x_in)
-	iter = 0
-	comtinueCondition = true
-	xᵢ = copy(AMG_A.levels[1].x)
-	A = AMG_A.levels[1].A
-	x = AMG_A.levels[1].x
-	x .= x_in
-	b = AMG_A.levels[1].b
-	while comtinueCondition
-		AMG_threads!(AMG_A, 1, n_smooth, n_threads)
-		mul!(xᵢ, A', x)
-		xᵢ .-= b
-		comtinueCondition = norm(xᵢ) > 1e-10
-		iter += 1
+function main()
+	for _ ∈ 1:22
+		AMG_threads!(AMG_A, 1, n_smooth)
 	end
 	# t1 = time()
 	# r1 = AMG_normalized_residuals(AMG_A)

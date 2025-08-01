@@ -1,32 +1,29 @@
 
 "Update `y` with respect to `x`"
-function CSR_mul_threads!(y::Vector{Tv}, M::SparseMatrixCSC{Tv, Ti}, x::Vector{Tv}, n_threads) where {Tv, Ti}
+function CSR_mul_threads!(y::Vector{Tv}, M::SparseMatrixCSC{Tv, Ti}, x::Vector{Tv}) where {Tv, Ti}
 	rows = size(M, 2)
 	z = zero(Tv)
-	@threads for thread ∈ 1:n_threads
-		i_range = myrange(rows, n_threads, thread)
-		@inbounds @fastmath for i ∈ i_range
 
-			s = z
-			for k ∈ nzrange(M, i)
-				j = M.rowval[k]
-				v = M.nzval[k]
-				s += v * x[j]
-			end
-			y[i] = s
+	@inbounds @fastmath @threads for i ∈ 1:rows
+		s = z
+		for k ∈ nzrange(M, i)
+			j = M.rowval[k]
+			v = M.nzval[k]
+			s += v * x[j]
 		end
+		y[i] = s
 	end
 	return nothing
 end
 
 
 "Compute residuals on vector `r`, return portion of it to work in parallel"
-function residuals_threads!(AMG::AMG_data{Tv, Ti}, l, n_threads) where {Tv, Ti}
+function residuals_threads!(AMG::AMG_data{Tv, Ti}, l) where {Tv, Ti}
 	A = AMG.levels[l].A
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
 	r = AMG.levels[l].r
-	CSR_mul_threads!(r, A, x, n_threads)
+	CSR_mul_threads!(r, A, x)
 	r .= b - r
 	return nothing
 end
@@ -34,12 +31,12 @@ end
 
 
 "Update `x` based on `AMG.levels[l+1].x`"
-function correction_threads!(AMG::AMG_data{Tv, Ti}, l, n_threads) where {Tv, Ti}
+function correction_threads!(AMG::AMG_data{Tv, Ti}, l) where {Tv, Ti}
 	r = AMG.levels[l].r
 	P = AMG.levels[l].P
 	xₗ₊₁ = AMG.levels[l+1].x
 	x = AMG.levels[l].x
-	CSR_mul_threads!(r, P, xₗ₊₁, n_threads)
+	CSR_mul_threads!(r, P, xₗ₊₁)
 	x .+= r
 	return nothing # Just return this portion of x
 end
@@ -48,24 +45,16 @@ end
 
 
 "Update `AMG.levels[l].x` on the portion assigned to the respective processor"
-function smooth_threads!(AMG::AMG_data{Tv, Ti}, l, thread, n_threads) where {Tv, Ti}
+function smooth_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
 	M = AMG.levels[l].M
 	Md = AMG.levels[l].Md
 	y = AMG.levels[l].xJacobi
-
-	rows = size(M, 2)
-	z = zero(Tv)
-	i_range = myrange(rows, n_threads, thread) # each processor works alone on a portion of the data
-	@inbounds @fastmath for i ∈ i_range
-		s = z
-		for k ∈ nzrange(M, i)
-			j = M.rowval[k]
-			v = M.nzval[k]
-			s += v * x[j]
-		end
-		y[i] = s + Md[i] * b[i]
+	@inbounds @fastmath for _ ∈ 1:n_iter
+		CSR_mul_threads!(y, M, x)
+		y .+= Md .* b
+		x .= y
 	end
 	return nothing
 end

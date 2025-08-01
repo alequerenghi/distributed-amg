@@ -112,6 +112,7 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 		r = AMG.levels[l].r
 		xₗ₊₁ = AMG.levels[l+1].x
 		bₗ₊₁ = AMG.levels[l+1].b
+		Md = AMG.levels[l].Md
 
 		results = Vector{Vector{Tv}}(undef, nworkers())
 
@@ -119,16 +120,18 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 		# Consider using pmap! to perform distributed computation
 		for _ in 1:n_iter
 			@sync for (i, pid) ∈ enumerate(workers())
-				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, b, l, pid)
+				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, l, pid)
 			end
 			copy_portions!(x, results)
+			x .+= Md .* b
 		end
 
 		# compute residuals
 		@sync for (i, pid) ∈ enumerate(workers())
-			@async results[i] = remotecall_fetch(residuals_distributed, pid, x, b, l, pid)
+			@async results[i] = remotecall_fetch(residuals_distributed, pid, x, l, pid)
 		end
 		copy_portions!(r, results)
+		r .= b .- r
 
 		# compute csr
 		@sync for (i, pid) ∈ enumerate(workers())
@@ -140,23 +143,25 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 		xₗ₊₁ .= 0
 		# recursive call, need to broadcast info again
 		if length(xₗ₊₁) < 100_000
-			AMG!(AMG, l+1, n_iter)
+			AMG_threads!(AMG, l+1, n_iter)
 		else
 			AMG_distributed!(AMG, l + 1, n_iter)
 		end
 
 		# compute correction
 		@sync for (i, pid) ∈ enumerate(workers())
-			@async results[i] = remotecall_fetch(correction_distributed, pid, x, xₗ₊₁, l, pid)
+			@async results[i] = remotecall_fetch(correction_distributed, pid, xₗ₊₁, l, pid)
 		end
-		copy_portions!(x, results)
+		copy_portions!(r, results)
+		x .+= r
 
 		# smoothing operation
 		for _ in 1:n_iter
 			@sync for (i, pid) ∈ enumerate(workers())
-				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, b, l, pid)
+				@async results[i] = remotecall_fetch(smooth_distributed, pid, x, l, pid)
 			end
 			copy_portions!(x, results)
+			x .+= Md .* b
 		end
 	else
 		ldiv!(x, AMG.A₀, b)
@@ -165,41 +170,28 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 end
 
 "Perform computation of smoothing and residuals on more processors and call itself iteratively"
-function AMG_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter, n_threads) where {Tv, Ti}
+function AMG_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
 
 	if l < AMG.n_levels
 		r = AMG.levels[l].r
 		Pᵀ = AMG.levels[l].Pᵀ
-		y = AMG.levels[l].xJacobi
 
-		# fix this method: write into xJacobi and then copy at the end
-		# can be parallelized by returning a portion of vector x and then reassemble it
-		for _ ∈ 1:n_iter
-			@threads for thread ∈ 1:n_threads
-				smooth_threads!(AMG, l, thread, n_threads)
-			end
-			x .= y
-		end
-		residuals_threads!(AMG, l, n_threads)
-		CSR_mul_threads!(AMG.levels[l+1].b, Pᵀ, r, n_threads)
+		smooth_threads!(AMG, l, n_iter)
+		residuals_threads!(AMG, l)
+		CSR_mul_threads!(AMG.levels[l+1].b, Pᵀ, r)
 
 		AMG.levels[l+1].x .= 0
-		if length(AMG.levels[l+1].x) < 50_000
+		if length(AMG.levels[l+1].x) < 10_000
 			AMG!(AMG, l+1, n_iter)
 		else
-			AMG_threads!(AMG, l + 1, n_iter, n_threads)
+			AMG_threads!(AMG, l + 1, n_iter)
 		end
 
-		correction_threads!(AMG, l, n_threads)
-		# qui esplode dopo la 5 iterazione
-		for _ ∈ 1:n_iter
-			@threads for thread ∈ 1:n_threads
-				smooth_threads!(AMG, l, thread, n_threads)
-			end
-			x .= y
-		end
+		correction_threads!(AMG, l)
+		smooth_threads!(AMG, l, n_iter)
+
 	else
 		ldiv!(x, AMG.A₀, b)
 	end

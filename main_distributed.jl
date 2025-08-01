@@ -1,7 +1,7 @@
 using Distributed
 
 if nworkers() == 1
-	addprocs(10)
+	addprocs(3)
 end
 
 include("AMG.jl")
