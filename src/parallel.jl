@@ -9,3 +9,8 @@
 	end
 	return first:last
 end
+
+@everywhere function split_count(N::Ti, n::Ti)::Vector{Ti} where {Ti}
+	q, r = divrem(N, n)
+	return [i <= r ? q+1 : q for i ∈ 1:n]
+end

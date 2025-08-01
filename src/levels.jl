@@ -169,6 +169,36 @@ function AMG_distributed!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	return nothing
 end
 
+function AMG_MPI!(AMG::AMG_data{Tv, Ti}, l, n_iter, manager::MPIWorkerManager) where {Tv, Ti}
+	println("here")
+	x = AMG.levels[l].x
+	b = AMG.levels[l].b
+
+	if l < AMG.n_levels
+		@everywhere l = $l
+		@everywhere n_iter = $n_iter
+		r = AMG.levels[l].r
+		xₗ₊₁ = AMG.levels[l+1].x
+		bₗ₊₁ = AMG.levels[l+1].b
+		Md = AMG.levels[l].Md
+		Pᵀ = AMG.levels[l].Pᵀ
+
+		@mpi_do manager smooth_MPI!()
+		residuals!(AMG, l)
+		CSR_mul!(bₗ₊₁, Pᵀ, r)
+
+		xₗ₊₁ .= 0
+		AMG_MPI!(AMG, l+1, n_iter, manager)
+		@everywhere l = $l
+
+		correction!(AMG, l)
+		smooth!(AMG, l, n_iter)
+	else
+		ldiv!(x, AMG.A₀, b)
+	end
+	return nothing
+end
+
 "Perform computation of smoothing and residuals on more processors and call itself iteratively"
 function AMG_threads!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
