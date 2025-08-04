@@ -26,8 +26,8 @@ b0 = copy(b)
 n_smooth_AMG = 1  # number of (pre and post) smoothing iterations
 n_iter_BiCGStab = 10 # number of BiCGStab iterations
 n_threads = nthreads()
-function main(; b_in = copy(b), n_workers = n_threads)
-	x = bicgstab_AMG_threads!(AMG_A, b_in, n_iter_BiCGStab, n_smooth_AMG, n_workers)
+function main(; b_in = copy(b))
+	x = bicgstab_AMG_threads!(AMG_A, b_in, n_iter_BiCGStab, n_smooth_AMG)
 	return nothing
 	# r1 = norm(A'*x - b0) / norm(b0)
 

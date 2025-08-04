@@ -6,7 +6,7 @@ function partial_results_and_residuals!(h, s, x, p, α, r, v)
 	return nothing
 end
 
-function partial_results_and_residuals_threads!(h::Vector{Tv}, s::Vector{Tv}, x::Vector{Tv}, p::Vector{Tv}, α, r::Vector{Tv}, v::Vector{Tv}, n_workers) where {Tv}
+function partial_results_and_residuals_threads!(h::Vector{Tv}, s::Vector{Tv}, x::Vector{Tv}, p::Vector{Tv}, α, r::Vector{Tv}, v::Vector{Tv}) where {Tv}
 	@threads for i ∈ 1:length(x)
 		h[i] = x[i] + p[i] * α
 		s[i] = r[i] - v[i] * α
@@ -22,7 +22,7 @@ function results_and_residuals!(x, r, h, s, ω, AMG_out)
 	return nothing
 end
 
-function results_and_residuals_threads!(x, r, h, s, ω, AMG_out, n_threads)
+function results_and_residuals_threads!(x, r, h, s, ω, AMG_out)
 	@threads for i ∈ 1:length(x)
 		x[i] = h[i] + s[i] * ω
 		r[i] = s[i] - AMG_out[i] * ω
@@ -37,7 +37,7 @@ function next_iteration_values!(p, r, v, ω, β)
 	return nothing
 end
 
-function next_iteration_values_threads!(p, r, v, ω, β, n_workers)
+function next_iteration_values_threads!(p, r, v, ω, β)
 	@threads for i ∈ 1:length(p)
 		p[i] = r[i] + (p[i] - v[i] * ω) * β
 	end
@@ -55,12 +55,12 @@ function precond_AMG!(AMG::AMG_data{Tv, Ti}, x::Vector{Tv}, n_smooth_AMG) where 
 end
 
 
-function precond_AMG_threads!(AMG::AMG_data{Tv, Ti}, x::AbstractVector{Tv}, n_smooth_AMG, n_threads) where {Tv, Ti}
+function precond_AMG_threads!(AMG::AMG_data{Tv, Ti}, x::AbstractVector{Tv}, n_smooth_AMG) where {Tv, Ti}
 	b = AMG.levels[1].b
 	A = AMG.levels[1].A
-	CSR_mul!(b, A, x)
+	CSR_mul_threads!(b, A, x)
 	AMG.levels[1].x .= zero(Tv)
-	AMG_threads!(AMG, 1, n_smooth_AMG, n_threads)
+	AMG_threads!(AMG, 1, n_smooth_AMG)
 end
 
 
@@ -116,14 +116,14 @@ function bicgstab_AMG!(AMG::AMG_data{Tv, Ti}, b::Vector{Tv}, n_iter_BiCGStab, n_
 end
 
 # parallel version fully working
-function bicgstab_AMG_threads!(AMG::AMG_data{Tv, Ti}, b::Vector{Tv}, n_iter_BiCGStab, n_smooth_AMG, n_threads; tol = 1e-10) where {Tv, Ti}
+function bicgstab_AMG_threads!(AMG::AMG_data{Tv, Ti}, b::Vector{Tv}, n_iter_BiCGStab, n_smooth_AMG; tol = 1e-10) where {Tv, Ti}
 
 	AMG_out = AMG.levels[1].x
 
 	# Apply preconditioning to vector b
 	AMG.levels[1].b .= b
 	AMG_out .= 0
-	AMG_threads!(AMG, 1, n_smooth_AMG, n_threads)
+	AMG_threads!(AMG, 1, n_smooth_AMG)
 	b .= AMG_out
 	##
 
@@ -138,30 +138,30 @@ function bicgstab_AMG_threads!(AMG::AMG_data{Tv, Ti}, b::Vector{Tv}, n_iter_BiCG
 	# Applying preconditioner
 	# Now every matrix multiplication requires preconditioning
 	# r₀ = b - Ax₀
-	precond_AMG_threads!(AMG, x, n_smooth_AMG, n_threads)
+	precond_AMG_threads!(AMG, x, n_smooth_AMG)
 	r = b - AMG_out
 	r₀ = rand(Tv, length(b))
-	ρᵢ₋₁ = r₀⋅r
+	ρᵢ₋₁ = r₀ ⋅ r
 	p .= r
 	for _ ∈ 1:n_iter_BiCGStab
 		# v = Apᵢ₋₁
-		precond_AMG_threads!(AMG, p, n_smooth_AMG, n_threads)
+		precond_AMG_threads!(AMG, p, n_smooth_AMG)
 		v .= AMG_out
 		α = ρᵢ₋₁ / dot(r₀, v)
-		partial_results_and_residuals_threads!(h, s, x, p, α, r, v, n_threads)
+		partial_results_and_residuals_threads!(h, s, x, p, α, r, v)
 		if norm(s) < tol
 			return h
 		end
 		# t = As
-		precond_AMG_threads!(AMG, s, n_smooth_AMG, n_threads)
+		precond_AMG_threads!(AMG, s, n_smooth_AMG)
 		ω = dot(AMG_out, s) / dot(AMG_out, AMG_out)
-		results_and_residuals_threads!(x, r, h, s, ω, AMG_out, n_threads)
+		results_and_residuals_threads!(x, r, h, s, ω, AMG_out)
 		if norm(r) < tol
 			return x
 		end
 		ρᵢ = dot(r₀, r)
 		β = (ρᵢ / ρᵢ₋₁) * (α / ω)
-		next_iteration_values_threads!(p, r, v, ω, β, n_threads)
+		next_iteration_values_threads!(p, r, v, ω, β)
 		ρᵢ₋₁ = ρᵢ
 	end
 	return x
