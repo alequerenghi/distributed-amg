@@ -2,7 +2,7 @@ using MPI
 
 include("AMG.jl")
 
-function main(; N_points=1000, N_AMG_iter=22)
+function main(; N_points=2000, N_AMG_iter=22)
     MPI.Init()
 
     comm = MPI.COMM_WORLD
@@ -17,14 +17,13 @@ function main(; N_points=1000, N_AMG_iter=22)
 
     AMG_A = MPI.bcast(AMG_A, root, comm)
 
-    @time iterations!(AMG_A, comm, N_AMG_iter)
-    @time iterations!(AMG_A, comm, N_AMG_iter)
+    iterations!(AMG_A, comm, N_AMG_iter)
 
     MPI.Finalize()
-    if rank == root
-        mul!(AMG_A.levels[1].r, AMG_A.levels[1].A, AMG_A.levels[1].x)
-        @show norm(AMG_A.levels[1].r .- AMG_A.levels[1].b)
-    end
+    # if rank == root
+    #     mul!(AMG_A.levels[1].r, AMG_A.levels[1].A, AMG_A.levels[1].x)
+    #     @show norm(AMG_A.levels[1].r .- AMG_A.levels[1].b)
+    # end
 end
 
 function init(N_points)
@@ -53,9 +52,15 @@ function init(N_points)
 end
 
 function iterations!(AMG_A::AMG_data{Tv,Ti}, comm::MPI.Comm, N_AMG_iter) where {Tv,Ti}
-    for _ ∈ 1:N_AMG_iter
+    t1 = 0.0
+    for iter ∈ 1:N_AMG_iter
+        if iter == 2
+	    t1 = Base.time()
+        end
         AMG_MPI!(AMG_A, 1, comm)
     end
+    t_end = Base.time() - t1
+    println(t_end)
 end
 
 

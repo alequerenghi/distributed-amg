@@ -1,6 +1,6 @@
 include("AMG.jl")
 # test 9 point FD laplacian matrix = -∇² on 500x500 2D grid
-A = Laplace_2D_9P(1000)
+A = Laplace_2D_9P(1500)
 # A = sparseMatrixForAMG
 # To use RBF-FD discretization of -∇²
 # minus sign because A must be positive definite, transpose because it must be stored by rows
@@ -35,7 +35,11 @@ x0_in = rand(size(A, 1))
 
 
 function main()
-	for _ in 1:22
+	t1 = 0.0
+	for iter in 1:22
+		if iter == 2
+			t1 = Base.time()
+		end
 		# iter = 0
 		# continue_cond = true
 		# xᵢ = copy(AMG_A.levels[1].x)
@@ -45,9 +49,9 @@ function main()
 		# b = AMG_A.levels[1].b
 		# while continue_cond
 		AMG!(AMG_A, 1, n_smooth)
-		mul!(AMG_A.levels[1].r, AMG_A.levels[1].A', AMG_A.levels[1].x)
-		@show norm(AMG_A.levels[1].r .- AMG_A.levels[1].b)
 	end
+	t_end = Base.time() - t1
+	println(t_end)
 	# 		mul!(xᵢ, A', x)
 	# 	xᵢ .-= b
 	# 	val = norm(xᵢ)

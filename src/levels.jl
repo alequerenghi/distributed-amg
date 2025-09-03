@@ -169,28 +169,36 @@ function AMG_distributed!(AMG::AMG_data{Tv,Ti}, l, n_iter) where {Tv,Ti}
     return nothing
 end
 
-function AMG_MPI!(AMG::AMG_data{Tv,Ti}, l, comm::MPI.Comm; n_iter=1) where {Tv,Ti}
-    x = AMG.levels[l].x
-    b = AMG.levels[l].b
+function AMG_MPI!(AMG, l, comm::MPI.Comm; n_iter=1)
+    rank = MPI.Comm_rank(comm)
+    root = 0
 
     if l < AMG.n_levels
-        r = AMG.levels[l].r
-        xₗ₊₁ = AMG.levels[l+1].x
-        bₗ₊₁ = AMG.levels[l+1].b
-        Pᵀ = AMG.levels[l].Pᵀ
+        if rank == root
+            r = AMG.levels[l].r
+            xₗ₊₁ = AMG.levels[l+1].x
+            bₗ₊₁ = AMG.levels[l+1].b
+            Pᵀ = AMG.levels[l].Pᵀ
+        end
 
         smooth_MPI!(AMG, l, n_iter, comm)
         residuals_MPI!(AMG, l, comm)
 
-        bₗ₊₁ .= 0
+        if rank == root
+            bₗ₊₁ .= 0
+        end
         CSR_mul_MPI!(bₗ₊₁, Pᵀ, r, comm)
 
-        xₗ₊₁ .= 0
+        if rank == root
+            xₗ₊₁ .= 0
+        end
         AMG_MPI!(AMG, l + 1, comm; n_iter)
 
         correction_MPI!(AMG, l, comm)
         smooth_MPI!(AMG, l, n_iter, comm)
     elseif MPI.Comm_rank(comm) == 0 # root
+        x = AMG.levels[l].x
+        b = AMG.levels[l].b
         ldiv!(x, AMG.A₀, b)
     end
     return nothing
