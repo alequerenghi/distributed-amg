@@ -1,11 +1,12 @@
 using SparseArrays, LinearAlgebra, MPI
+include("poisson_2D_matrices.jl")
 
 function split_count(N, n)
     q, r = divrem(N, n)
     [i <= r ? q + 1 : q for i in 1:n]
 end
 
-function boh(colptr::Vector{Int64}, sizes::Vector{Int64})
+function boh(colptr::Vector{Int64}, sizes::Vector{Int64})::Vector{Int64}
     prefix = cumsum(sizes)
     N = length(sizes)
     out = Vector{Int64}(undef, N)
@@ -29,22 +30,25 @@ function myrange(N, nchunks, pid)::UnitRange{Int}
     return first:last
 end
 
-function CSR_mul_MPI!(y::Vector{Tv}, A::SparseMatrixCSC{Tv,Ti}, x::Vector{Tv}, comm::MPI.Comm) where {Tv,Ti}
+function CSR_mul_MPI!(y::Vector{Tv}, A, x::Vector{Tv}, comm::MPI.Comm) where {Tv}
     rank = MPI.Comm_rank(comm)
     comm_size = MPI.Comm_size(comm)
     root = 0
 
     MPI.Bcast!(x, comm)
 
+    time_scatter_A = Base.time()
     # BCAST A
     if rank == root
         M = size(A, 1)
         N = size(A, 2)
         sizes = split_count(N, comm_size)
+        # println(Base.summarysize(sizes))
         col_ranges = boh(A.colptr, sizes)
+        # println(Base.summarysize(col_ranges))
 
         # Could use findnz(A) but lets see
-        colvals = Vector{Ti}(undef, length(A.rowval))
+        colvals = Vector{Int64}(undef, length(A.rowval))
         ptr = 1
         for i in 1:N
             for _ in nzrange(A, i)
@@ -52,7 +56,6 @@ function CSR_mul_MPI!(y::Vector{Tv}, A::SparseMatrixCSC{Tv,Ti}, x::Vector{Tv}, c
                 ptr += 1
             end
         end
-
         col_ranges_sendbuf = UBuffer(col_ranges, 1)
         colptrs_sendbuf = VBuffer(colvals, col_ranges)
         rowvals_sendbuf = VBuffer(A.rowval, col_ranges)
@@ -69,11 +72,11 @@ function CSR_mul_MPI!(y::Vector{Tv}, A::SparseMatrixCSC{Tv,Ti}, x::Vector{Tv}, c
     M = MPI.Bcast(M, root, comm)
 
     # send buffer sizes
-    n_elements = MPI.Scatter(col_ranges_sendbuf, Ti, comm)[1]
+    n_elements = MPI.Scatter(col_ranges_sendbuf, Int64, comm)[1]
 
     # row, col and values buffers
-    colptrs = Vector{Ti}(undef, n_elements)
-    rowvals = Vector{Ti}(undef, n_elements)
+    colptrs = Vector{Int64}(undef, n_elements)
+    rowvals = Vector{Int64}(undef, n_elements)
     nzvals = Vector{Tv}(undef, n_elements)
 
     # send col, row and values buffers
@@ -82,19 +85,29 @@ function CSR_mul_MPI!(y::Vector{Tv}, A::SparseMatrixCSC{Tv,Ti}, x::Vector{Tv}, c
     MPI.Scatterv!(nzvals_sendbuf, nzvals, comm)
 
     # reconstruct A
-    A = sparse(rowvals, colptrs, nzvals)
+    A_local = sparse(rowvals, colptrs, nzvals)
+    time_scatter_A = Base.time() - time_scatter_A
 
+    # for i in 0:comm_size
+    #     if rank == i
+    #         println("Time to scatter A: $time_scatter_A")
+    #     end
+    #     MPI.Barrier(comm)
+    # end
+    # if rank == root
+    #     println("Cazzo, hai mandato soltanto: ", Base.summarysize(A_local) / 1000000, "MB")
+    # end
     i_range = myrange(M, comm_size, rank + 1)
 
     z = zero(Tv)
     @inbounds for i in i_range
         s = z
-        if i > A.n
+        if i > A_local.n
             break
         end
-        @inbounds for k in nzrange(A, i)
-            j = A.rowval[k]
-            v = A.nzval[k]
+        @inbounds for k in nzrange(A_local, i)
+            j = A_local.rowval[k]
+            v = A_local.nzval[k]
             s += v * x[j]
         end
         y[i] = s
@@ -107,47 +120,39 @@ end
 # Main
 # ------------------------
 function main()
-    N = 10000000
+    N = 25000000
     MPI.Init()
     comm = MPI.COMM_WORLD
-    rank = MPI.Comm_rank(comm)
+    comm_rank = MPI.Comm_rank(comm)
     root = 0
 
     # Root process creates data
 
-    if rank == root
-        x = rand(N)
+    if comm_rank == root
         A = sprand(N, N, 1 / N / sqrt(N))
+        println("Questa è di $(Base.summarysize(A)/1000000)MB")
+        x = rand(N)
     else
-        A = SparseMatrixCSC{Float64,Int}(undef, N, N)
+        A = nothing
         x = Vector{Float64}(undef, N)
     end
 
     # Local computation
 
-    y = zeros(Float64, size(A, 1))
+    y = zeros(Float64, N)
     t_mul_MPI = 0.0
-    t1 = 0.0
-    for iter ∈ 1:2
-        if iter == 2
-            y = zeros(Float64, size(A, 1))
-            t1 = Base.time()
-        end
-        CSR_mul_MPI!(y, A, x, comm)
-        t_mul_MPI = Base.time() - t1
-    end
+    t1 = Base.time()
+
+    CSR_mul_MPI!(y, A, x, comm)
+    t_mul_MPI = Base.time() - t1
+
     # Final check on root
-    if rank == root
-        t0 = 0.0
-        t_mul = 0.0
+    if comm_rank == root
         reference = similar(y)
-        for i in 1:2
-            if i == 2
-                t0 = Base.time()
-            end
-            mul!(reference, A', x)  # note A' here assumes transpose, check your logic
-            t_mul = Base.time() - t0
-        end
+        t0 = Base.time()
+        mul!(reference, A', x)  # note A' here assumes transpose, check your logic
+        t_mul = Base.time() - t0
+
         println("Error norm: ", norm(y - reference))
         println("Execution for MPI: ", t_mul_MPI)
         println("Execution time for mul: ", t_mul)

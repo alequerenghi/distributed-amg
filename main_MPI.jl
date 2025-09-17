@@ -2,7 +2,7 @@ using MPI
 
 include("AMG.jl")
 
-function main(; N_points=2000, N_AMG_iter=22)
+function main(; N_points=1000, N_AMG_iter=22)
     MPI.Init()
 
     comm = MPI.COMM_WORLD
@@ -15,8 +15,6 @@ function main(; N_points=2000, N_AMG_iter=22)
         AMG_A = nothing
     end
 
-    AMG_A = MPI.bcast(AMG_A, root, comm)
-
     iterations!(AMG_A, comm, N_AMG_iter)
 
     MPI.Finalize()
@@ -26,7 +24,7 @@ function main(; N_points=2000, N_AMG_iter=22)
     # end
 end
 
-function init(N_points)
+function init(N_points)::AMG_data
     # test matrix = -∇² on 1000x1000 2D grid
     A = Laplace_2D_9P(N_points)
 
@@ -51,16 +49,21 @@ function init(N_points)
     AMG_A
 end
 
-function iterations!(AMG_A::AMG_data{Tv,Ti}, comm::MPI.Comm, N_AMG_iter) where {Tv,Ti}
-    t1 = 0.0
-    for iter ∈ 1:N_AMG_iter
-        if iter == 2
-	    t1 = Base.time()
-        end
+function iterations!(AMG_A, comm::MPI.Comm, N_AMG_iter)
+    comm_rank = MPI.Comm_rank(comm)
+    root = 0
+    comm_size = MPI.Comm_size(comm)
+
+    t1 = Base.time()
+    for _ ∈ 1:N_AMG_iter
         AMG_MPI!(AMG_A, 1, comm)
     end
     t_end = Base.time() - t1
-    println(t_end)
+
+    t_end = MPI.Reduce([t_end], MPI.SUM, comm)
+    if comm_rank == root
+        println(t_end[1] / comm_size)
+    end
 end
 
 

@@ -28,7 +28,7 @@ end
 speye(::Type{Tv}, ::Type{Ti}, n) where {Tv,Ti} = sparse(convert.(Ti, 1:n), convert.(Ti, 1:n), ones(Tv, n))
 
 "Solve first iteration cycle of AMG"
-function AMG_initialize(A::SparseMatrixCSC{Tv,Ti}, θ, ω; interpolation_flag=1, n_levels=5) where {Tv,Ti}
+function AMG_initialize(A::SparseMatrixCSC{Tv,Ti}, θ, ω; interpolation_flag=1, n_levels=5)::AMG_data{Tv,Ti} where {Tv,Ti}
 
     θ = convert(Tv, abs(θ))
     ω = convert(Tv, abs(ω))
@@ -170,33 +170,43 @@ function AMG_distributed!(AMG::AMG_data{Tv,Ti}, l, n_iter) where {Tv,Ti}
 end
 
 function AMG_MPI!(AMG, l, comm::MPI.Comm; n_iter=1)
-    rank = MPI.Comm_rank(comm)
+    comm_rank = MPI.Comm_rank(comm)
     root = 0
 
-    if l < AMG.n_levels
-        if rank == root
-            r = AMG.levels[l].r
-            xₗ₊₁ = AMG.levels[l+1].x
-            bₗ₊₁ = AMG.levels[l+1].b
-            Pᵀ = AMG.levels[l].Pᵀ
+    if comm_rank == root
+        cond = l < AMG.n_levels
+    else
+        cond = false
+    end
+
+    cond = MPI.Bcast(cond, root, comm)
+
+    if cond
+        if comm_rank == root
+            m = length(AMG.levels[l].x)
+            mₗ₊₁ = length(AMG.levels[l+1].x)
+            A = AMG.levels[l].A
+        else
+            m = 0
+            mₗ₊₁ = 0
+            A = nothing
         end
 
-        smooth_MPI!(AMG, l, n_iter, comm)
-        residuals_MPI!(AMG, l, comm)
+        precomputed = precompute_colval_rowval(A, comm)
 
-        if rank == root
-            bₗ₊₁ .= 0
-        end
-        CSR_mul_MPI!(bₗ₊₁, Pᵀ, r, comm)
+        m = MPI.Bcast(m, root, comm)
+        mₗ₊₁ = MPI.Bcast(mₗ₊₁, root, comm)
 
-        if rank == root
-            xₗ₊₁ .= 0
-        end
+        smooth_MPI!(AMG, l, n_iter, comm, m, precomputed...)
+        residuals_MPI!(AMG, l, comm, m, precomputed...)
+        prepare_next!(AMG, l, comm, m, mₗ₊₁)
+
         AMG_MPI!(AMG, l + 1, comm; n_iter)
 
-        correction_MPI!(AMG, l, comm)
-        smooth_MPI!(AMG, l, n_iter, comm)
-    elseif MPI.Comm_rank(comm) == 0 # root
+        correction_MPI!(AMG, l, comm, m, mₗ₊₁)
+        smooth_MPI!(AMG, l, n_iter, comm, m, precomputed...)
+
+    elseif comm_rank == root
         x = AMG.levels[l].x
         b = AMG.levels[l].b
         ldiv!(x, AMG.A₀, b)
