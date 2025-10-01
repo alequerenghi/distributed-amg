@@ -1,6 +1,6 @@
 using Distributed
 
-@everywhere using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads
+@everywhere using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads, MPI, MPIPreferences
 
 include("src/ijv_post.jl")
 include("src/queue.jl")

@@ -1,70 +1,50 @@
-using MPI
 
 include("AMG.jl")
 
-function main(; N_points=1000, N_AMG_iter=22)
+function main(; N_points=100, N_AMG_iter=22, ω=1.0, θ=0.2)
     MPI.Init()
 
     comm = MPI.COMM_WORLD
-    rank = MPI.Comm_rank(comm)
-    root = 0
-
-    if rank == root
-        AMG_A = init(N_points)
-    else
-        AMG_A = nothing
-    end
-
-    iterations!(AMG_A, comm, N_AMG_iter)
-
-    MPI.Finalize()
-    # if rank == root
-    #     mul!(AMG_A.levels[1].r, AMG_A.levels[1].A, AMG_A.levels[1].x)
-    #     @show norm(AMG_A.levels[1].r .- AMG_A.levels[1].b)
-    # end
-end
-
-function init(N_points)::AMG_data
-    # test matrix = -∇² on 1000x1000 2D grid
-    A = Laplace_2D_9P(N_points)
-
-    # To use RBF-FD discretization of -∇²
-    # minus sign because A must be positive definite, transpose because it must be stored by rows
-    #A = sparse(-∇²')
-
-    # strong connections threshold
-    θ = 0.2
-
-    # over relaxation factor for Gauss-Seidel smoothing
-    ω = 1.0
-
-    # Setup AMG
-    # interpolation_flag:
-    # 1 : direct interpolation
-    # 2 : standard interpolation
-    AMG_A = AMG_initialize(A, θ, ω, interpolation_flag=2)
-    # Example of RHS filled with 1:  b = [1 1 ... 1 1]ᵀ
-    AMG_A.levels[1].b .= A' * ones(size(A, 1))
-    AMG_A.levels[1].x .= 0 # <= initial guess
-    AMG_A
-end
-
-function iterations!(AMG_A, comm::MPI.Comm, N_AMG_iter)
     comm_rank = MPI.Comm_rank(comm)
     root = 0
-    comm_size = MPI.Comm_size(comm)
 
-    t1 = Base.time()
-    for _ ∈ 1:N_AMG_iter
-        AMG_MPI!(AMG_A, 1, comm)
+    if root == comm_rank
+        A = Laplace_2D_9P(N_points)
+        amg = AMG_initialize(A, θ, ω, interpolation_flag=2)
+        amg.levels[1].b .= A' * ones(size(A, 1))
+        amg.levels[1].x .= 0
+    else
+        amg = nothing
     end
-    t_end = Base.time() - t1
 
-    t_end = MPI.Reduce([t_end], MPI.SUM, comm)
-    if comm_rank == root
-        println(t_end[1] / comm_size)
-    end
+    iterations_MPI!(amg, comm, N_AMG_iter, ω)
+
+    MPI.Finalize()
 end
 
+function iterations_MPI!(amg::Union{AMG_data,Nothing}, comm::MPI.Comm, N_AMG_iter::Int64, ω::Float64)
+    comm_rank = MPI.Comm_rank(comm)
+    root = 0
 
-main()
+    if root == comm_rank
+        dtypes = get_types(amg)
+        A₀ = amg.A₀
+    else
+        A₀ = nothing
+        dtypes = ()
+    end
+
+    Tv, Ti = MPI.bcast(dtypes, comm)
+
+    if root == comm_rank
+        levels = amg.levels
+    else
+        levels = Vector{AMG_level{Tv,Ti}}(undef, 0)
+    end
+    scatter_levels!(levels, ω, comm)
+
+    for _ ∈ 1:N_AMG_iter
+        AMG_MPI!(levels, A₀, 1, comm)
+    end
+    return nothing
+end

@@ -68,6 +68,67 @@ function AMG_initialize(A::SparseMatrixCSC{Tv,Ti}, θ, ω; interpolation_flag=1,
     return AMG_data(levels, A₀)
 end
 
+function scatter_levels!(levels::Vector{AMG_level{Tv,Ti}}, ω::Float64, comm::MPI.Comm) where {Tv,Ti}
+    comm_rank = MPI.Comm_rank(comm)
+    root = 0
+
+    if root == comm_rank
+        n_levels = length(levels)
+    else
+        n_levels = 0
+    end
+    n_levels = MPI.Bcast(n_levels, root, comm)
+
+    for l ∈ 1:n_levels
+        if root == comm_rank
+            A = levels[l].A
+            P = levels[l].P
+        else
+            A = nothing
+            P = nothing
+        end
+        A = broadcast_spm(A, comm, Tv, Ti)
+        P = broadcast_spm(P, comm, Tv, Ti)
+        if root != comm_rank
+            push!(levels, AMG_level(A, P, ω))
+        end
+    end
+    return nothing
+end
+
+function broadcast_spm(A::Union{SparseMatrixCSC,Nothing}, comm::MPI.Comm, Tv, Ti)
+    comm_rank = MPI.Comm_rank(comm)
+    root = 0
+
+    if root == comm_rank
+        nnz = length(A.nzval)
+        ncols = length(A.colptr)
+        lengths = [ncols, nnz, A.m, A.n]
+    else
+        lengths = Vector{Ti}(undef, 4)
+    end
+
+    MPI.Bcast!(lengths, comm)
+    ncols, nnz, m, n = lengths
+
+    # BCAST A
+    if comm_rank == root
+        colptrs = A.colptr
+        rowvals = A.rowval
+        nzvals = A.nzval
+    else
+        colptrs = Vector{Ti}(undef, ncols)
+        rowvals = Vector{Ti}(undef, nnz)
+        nzvals = Vector{Tv}(undef, nnz)
+    end
+    MPI.Bcast!(colptrs, comm)
+    MPI.Bcast!(rowvals, comm)
+    MPI.Bcast!(nzvals, comm)
+
+    A = SparseMatrixCSC{Tv,Ti}(m, n, colptrs, rowvals, nzvals)
+    return A
+end
+
 
 function AMG!(AMG::AMG_data{Tv,Ti}, l, n_iter) where {Tv,Ti}
     x = AMG.levels[l].x
@@ -169,47 +230,29 @@ function AMG_distributed!(AMG::AMG_data{Tv,Ti}, l, n_iter) where {Tv,Ti}
     return nothing
 end
 
-function AMG_MPI!(AMG, l, comm::MPI.Comm; n_iter=1)
+function AMG_MPI!(levels::Vector{AMG_level{Tv,Ti}}, A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv,Ti},Nothing}, l::Integer, comm::MPI.Comm; n_iter=1) where {Tv,Ti}
     comm_rank = MPI.Comm_rank(comm)
     root = 0
 
-    if comm_rank == root
-        cond = l < AMG.n_levels
-    else
-        cond = false
-    end
 
-    cond = MPI.Bcast(cond, root, comm)
+    if l < size(levels, 1)
+        smooth_MPI!(levels, l, n_iter, comm)
+        residuals_MPI!(levels, l, comm)
+        # boh metti quello che vuoi tu
+        CSR_mul_MPI!(levels[l+1].b, levels[l].Pᵀ, levels[l].r, comm)
 
-    if cond
-        if comm_rank == root
-            m = length(AMG.levels[l].x)
-            mₗ₊₁ = length(AMG.levels[l+1].x)
-            A = AMG.levels[l].A
-        else
-            m = 0
-            mₗ₊₁ = 0
-            A = nothing
+        if root == comm_rank
+            levels[l+1].x .= 0
         end
+        AMG_MPI!(levels, A₀, l + 1, comm; n_iter)
 
-        precomputed = precompute_colval_rowval(A, comm)
+        correction_MPI!(levels, l, comm)
+        smooth_MPI!(levels, l, n_iter, comm)
 
-        m = MPI.Bcast(m, root, comm)
-        mₗ₊₁ = MPI.Bcast(mₗ₊₁, root, comm)
-
-        smooth_MPI!(AMG, l, n_iter, comm, m, precomputed...)
-        residuals_MPI!(AMG, l, comm, m, precomputed...)
-        prepare_next!(AMG, l, comm, m, mₗ₊₁)
-
-        AMG_MPI!(AMG, l + 1, comm; n_iter)
-
-        correction_MPI!(AMG, l, comm, m, mₗ₊₁)
-        smooth_MPI!(AMG, l, n_iter, comm, m, precomputed...)
-
-    elseif comm_rank == root
-        x = AMG.levels[l].x
-        b = AMG.levels[l].b
-        ldiv!(x, AMG.A₀, b)
+    elseif root == comm_rank
+        x = levels[l].x
+        b = levels[l].b
+        ldiv!(x, A₀, b)
     end
     return nothing
 end

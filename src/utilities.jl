@@ -11,3 +11,5 @@ function expand_colptr!(colvals::Vector{Ti}, A::SparseMatrixCSC{Tv,Ti}) where {T
         end
     end
 end
+
+get_types(AMG::AMG_data{Tv,Ti}) where {Tv,Ti} = (Tv, Ti)
