@@ -1,7 +1,0 @@
-*.sqlite
-*.nsys-rep
-*.ncu-rep
-
-# MacOS files
-.DS_Store
-#meglio cosi'?

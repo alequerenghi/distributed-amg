@@ -1,4 +1,4 @@
-@everywhere struct AMG_level{Tv, Ti}
+struct AMG_level{Tv, Ti}
 	A::SparseMatrixCSC{Tv, Ti}
 	M::SparseMatrixCSC{Tv, Ti}
 	Md::Vector{Tv}
@@ -21,7 +21,7 @@
 end
 AMG_level(A::SparseMatrixCSC{Tv, Ti}, P::SparseMatrixCSC{Tv, Ti}, ω::Tv) where {Tv, Ti} = AMG_level{Tv, Ti}(A, P, ω)
 
-@everywhere struct AMG_data{Tv, Ti}
+struct AMG_data{Tv, Ti}
 	n_levels::Int
 	levels::Vector{AMG_level{Tv, Ti}}
 	A₀::SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}

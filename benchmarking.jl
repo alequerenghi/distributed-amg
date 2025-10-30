@@ -1,8 +1,10 @@
 using MPI, BenchmarkTools, SparseArrays
 
 include("AMG.jl")
+include("main_serial.jl")
+include("main_MPI.jl")
 
-function main(; N_points = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2, n_smooth = 1)
+function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2, n_smooth = 1)
 	MPI.Init()
 
 	comm      = MPI.COMM_WORLD
@@ -10,27 +12,24 @@ function main(; N_points = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2, n_smooth =
 	root      = 0
 
 	if comm_rank == root
-		A = Laplace_2D_9P(N_points)
+		A   = Laplace_2D_9P(N_points)
 		amg = AMG_initialize(A, θ, ω; interpolation_flag = 2)
+
 		amg.levels[1].b .= A' * ones(size(A, 1))
 		amg.levels[1].x .= 0
-		levels = amg.levels
 	else
 		amg = nothing
-		levels = Vector{AMG_level{Float64, Int64}}(undef, 0)
 	end
 
-	# benchmark_mpi(() -> scatter_levels!(levels, 1.0, comm), comm; reps = 30)
-	slevels = @benchmark scatter_levels!($levels, 1.0, $comm) samples = 30 seconds = 100 evals = 1 teardown = (MPI.Barrier($comm))
-	# MPI.Barrier(comm)
-	# sall = @benchmark scatter_all($amg, $comm) samples = 10 seconds = 100 evals = 1 teardown = (MPI.Barrier($comm))
-	# MPI.Barrier(comm)
+	bmpi = @benchmark iterations_MPI($amg, $comm, $N_AMG_iter) samples = 100 seconds = 100 evals = 1 teardown = (MPI.Barrier($comm))
 
 	if 0 == comm_rank
-		# show(stdout, MIME("text/plain"), slevels)
-		# println("\n")
-		# show(stdout, MIME("text/plain"), sall)
-		# println('\n')
+		bserial = @benchmark iterations($amg, $n_smooth, $N_AMG_iter) samples = 100 seconds = 100 evals = 1
+		println("\nSerial version")
+		show(stdout, MIME("text/plain"), bserial)
+		println("\n\nMPI version")
+		show(stdout, MIME("text/plain"), bmpi)
+		println('\n')
 	end
 
 	MPI.Barrier(comm)
@@ -54,60 +53,10 @@ function benchmark_mpi(f, comm; reps = 10)
 	return nothing
 end
 
-struct AMG_level_MPI{Tv, Ti}
-	A::SparseMatrixCSC{Tv, Ti}
-	P::SparseMatrixCSC{Tv, Ti}
-	Pᵀ::SparseMatrixCSC{Tv, Ti}
-	M::SparseMatrixCSC{Tv, Ti}
-	x::Vector{Tv}
-	b::Vector{Tv}
-	r::Vector{Tv}
-	xJacobi::Vector{Tv}
-	function AMG_level_MPI{Tv, Ti}(A::SparseMatrixCSC{Tv, Ti}, P::SparseMatrixCSC{Tv, Ti}, M::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti}
-		n = size(A, 2)
-		x = Vector{Tv}(undef, n)
-		b = Vector{Tv}(undef, n)
-		r = Vector{Tv}(undef, n)
-		xJacobi = Vector{Tv}(undef, n)
-		return new(A, P, P', M, x, b, r, xJacobi)
-	end
-end
-AMG_level_MPI(A::SparseMatrixCSC{Tv, Ti}, P::SparseMatrixCSC{Tv, Ti}, M::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti} = AMG_level_MPI{Tv, Ti}(A, P, M)
 
-get_params(A::AMG_data{Tv, Ti}) where {Tv, Ti} = (Tv, Ti)
+main(N_points = parse(Int, ARGS[1]))
 
-function scatter_all(amg::Union{AMG_data, Nothing}, comm::MPI.Comm)
-	comm_rank = MPI.Comm_rank(comm)
-	root = 0
 
-	if root == comm_rank
-		dtypes   = get_params(amg)
-		n_levels = length(amg.levels)
-	else
-		dtypes   = ()
-		n_levels = 0
-	end
-	Tv, Ti   = MPI.bcast(dtypes, comm)
-	n_levels = MPI.Bcast(n_levels, root, comm)
-	levels   = Vector{AMG_level_MPI{Tv, Ti}}(undef, 0)
-
-	for l ∈ 1:n_levels
-		if root == comm_rank
-			A = amg.levels[l].A
-			M = amg.levels[l].M
-			P = amg.levels[l].P
-		else
-			A = nothing
-			M = nothing
-			P = nothing
-		end
-		A = broadcast_spm(A, comm, Tv, Ti)
-		M = broadcast_spm(M, comm, Tv, Ti)
-		P = broadcast_spm(P, comm, Tv, Ti)
-		push!(levels, AMG_level_MPI(A, P, M))
-	end
-	return levels
-end
 
 
 # function gather(x::Vector{Float64}, comm::MPI.Comm)::Vector{Float64}
@@ -184,7 +133,3 @@ end
 #     MPI.Gatherv!(local_y, output_sendbuf, comm)
 #     return y
 # end
-
-
-
-main()
