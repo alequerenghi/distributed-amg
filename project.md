@@ -1,5 +1,7 @@
 # DISTRIBUTED AMG
 
+## 0. Parallelizing Newton smoothing
+
 ## 1. Fixing threads
 Cleaned all code, removed duplicated functions.
 
