@@ -1,7 +1,8 @@
-function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
+include("AMG.jl")
+
+function main(; N_points = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 	# test 9 point FD laplacian matrix = -∇² on 500x500 2D grid
-	A = Laplace_2D_9P(N_points)
-	# A = sparseMatrixForAMG
+	A = Laplace_2D_9P(N_points)# A = sparseMatrixForAMG
 	# To use RBF-FD discretization of -∇²
 	# minus sign because A must be positive definite, transpose because it must be stored by rows
 	#A = sparse(-∇²')
@@ -28,11 +29,19 @@ function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 end
 
 function iterations(amg::AMG_data{Tv, Ti}, n_smooth, N_AMG_iter) where {Tv, Ti}
+	b = amg.levels[1].b
+	b0 = copy(b)
+	x = amg.levels[1].x
+	A = amg.levels[1].A
+	r0 = norm(A' * x - b0) / norm(b0)
+	println("Before: $r0")
 	for _ in 1:N_AMG_iter
 		AMG!(amg, 1, n_smooth)
+		println(norm(A' * x - b0) / norm(b0))
 	end
 end
 
-if abspath(PROGRAM_FILE) == @__FILE__
-	foreach(x -> main(N_points = parse(Int64, x)), ARGS)
-end
+main()
+# if abspath(PROGRAM_FILE) == @__FILE__
+# 	foreach(x -> main(N_points = parse(Int64, x)), ARGS)
+# end

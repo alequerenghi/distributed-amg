@@ -32,142 +32,188 @@ struct AMG_data{Tv, Ti}
 end
 AMG_data(levels::Vector{AMG_level{Tv, Ti}}, A₀::SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}) where {Tv, Ti} = AMG_data{Tv, Ti}(levels, A₀)
 
-struct DofLayout{Ti}
-	localtoglobal :: Vector{Ti}
-	globaltolocal :: Vector{Ti}
-	ghosttolocal  :: Vector{Ti}
-	owner         :: Vector{Ti}
+function dofowner!(owner::Vector{Int}, comm::MPI.Comm)
+	P = MPI.Comm_size(comm)
+
+	base, rem = divrem(length(owner), P)
+
+	for j ∈ 0:(length(owner)-1)
+		if j < (base + 1) * rem
+			owner[j+1] = j ÷ (base + 1)
+		else
+			owner[j+1] = rem + (j - (base + 1) * rem) ÷ base
+		end
+	end
+	return nothing
 end
-DofLayout(ltg::Vector{Ti}, gtl::Vector{Ti}, ghtl::Vector{Ti}, owner::Vector{Ti}) where {Ti} = DofLayout{Ti}(ltg, gtl, ghtl, owner)
 
+function rank_start(r::Int, N::Int, comm::MPI.Comm)
+	P    = MPI.Comm_size(comm)
+	base = N ÷ P
+	rem  = N % P
 
-struct AMG_level_MPI{Tv, Ti}
-	A         :: SparseMatrixCSC{Tv, Ti}
-	P         :: SparseMatrixCSC{Tv, Ti}
-	Pᵀ      :: SparseMatrixCSC{Tv, Ti}
-	x_local   :: Vector{Tv}
-	x_ghosts  :: Vector{Tv}
-	b         :: Vector{Tv}
-	r         :: Vector{Tv}
-	interior  :: Vector{Ti}
-	interface :: Vector{Ti}
-	sendmap   :: Dict{Ti, Vector{Ti}}
-	recvmap   :: Dict{Ti, Vector{Ti}}
-	layout    :: DofLayout{Ti}
-	function AMG_level_MPI{Tv, Ti}(
-		A::SparseMatrixCSC{Tv, Ti},
-		P::SparseMatrixCSC{Tv, Ti},
-		Pᵀ::SparseMatrixCSC{Tv, Ti},
-		localtoglobal::Vector{Ti},
-		owner::Vector{Ti},
-		commrank::Integer,
-	) where {Tv, Ti}
-
-		# Build inverse dictionary
-		globaltolocal = Dict{Ti, Ti}
-		for (li, gi) ∈ enumerate(localtoglobal)
-			globaltolocal[gi] = li
-		end
-
-		interface = Ti[]
-		interior = Ti[]
-
-		# Dictionary maps owner to ghost DOFs
-		recvmap_global = Dict{Ti, Set{Ti}}()
-		nlocal = length(localtoglobal)
-
-		for i ∈ 1:nlocal
-			isinterface=false
-			for k in nzrange(A, i)
-				j = A.rowval[k]
-				r = owner[j]
-				if r ≠ commrank
-					isinterface=true
-					push!(get!(recvmap_global, r, Set{Ti}()), j)
-				end
-			end
-			# Classify local indices either as interior or interface
-			if isinterface
-				push!(interface, i)
-			else
-				push!(interior, i)
-			end
-		end
-
-		ghosts = Ti[]
-		# Maps global index to the index in $ghosts 
-		ghosttolocal = Dict{Ti, Ti}()
-
-		for (_, gset) ∈ recvmap_global
-			for g ∈ gset
-				if !haskey(ghosttolocal, g)
-					push!(ghosts, g)
-					ghosttolocal[g] = length(ghosts)
-				end
-			end
-		end
-
-		# Map ghost indices to local values
-		recvmap = Dict{Ti, Vector{Ti}}()
-		for (k, v) ∈ recvmap_global
-			buf = Vector{Ti}(undef, length(v))
-			for (i, j) ∈ enumerate(v)
-				buf[i] = ghosttolocal[j]
-			end
-			recvmap[k]=buf
-		end
-
-		# Map local index to owner
-		sendmap = Dict{Ti, Vector{Ti}}()
-
-		for i ∈ interface
-			for k ∈ nzrange(A, i)
-				j = A.rowval[k]
-				r = owner[j]
-				if r≠commrank
-					push!(get!(sendmap, r, Ti[]), i)
-				end
-			end
-		end
-
-		for (k, v) ∈ sendmap
-			sendmap[k] = unique(v)
-		end
-
-		x_locals = Vector{Tv}(undef, nlocal)
-		x_ghosts = Vector{Tv}(undef, length(ghosts))
-		b = Vector{Tv}(undef, nlocal)
-		r = Vector{Tv}(undef, nlocal)
-
-		layout = DofLayout(
-			localtoglobal,
-			globaltolocal,
-			ghosttolocal,
-			owner,
-		)
-
-		return new(
-			A,
-			P,
-			Pᵀ,
-			x_locals,
-			x_ghosts,
-			b,
-			r,
-			interior,
-			interface,
-			sendmap,
-			recvmap,
-			layout,
-		)
+	if r < rem
+		return r * (base + 1) + 1
+	else
+		return rem * (base + 1) + (r - rem) * base + 1
 	end
 end
-AMG_level_MPI(A::SparseMatrixCSC{Tv, Ti}, P::SparseMatrixCSC{Tv, Ti}, Pᵀ::SparseMatrixCSC{Tv, Ti}, M::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti} = AMG_level_MPI{Tv, Ti}(A, P, Pᵀ, M)
+
+function rank_ndofs(r::Int, N::Int, comm::MPI.Comm)
+	P = MPI.Comm_size(comm)
+	base, rem = divrem(N, P)
+	return r < rem ? base + 1 : base
+end
+
+function build_local_to_global(N::Int, comm::MPI.Comm)
+	r     = MPI.Comm_rank(comm)
+	start = rank_start(r, N, comm)
+	nloc  = rank_ndofs(r, N, comm)
+
+	return collect(start:(start+nloc-1))
+end
+
+struct DofLayout{Ti}
+	ghosts_idx::Dict{Ti, Ti}
+	recvmap::Dict{Int, Vector{Ti}}
+	sendmap::Dict{Int, Vector{Ti}}
+	local_to_global::Vector{Ti}
+	global_to_local::Dict{Ti, Ti}
+	owner::Vector{Int}
+end
+function DofLayout(A::SparseMatrixCSC{Tv, Ti}, comm::MPI.Comm) where {Tv, Ti}
+	N = A.m
+	myrank = MPI.Comm_rank(comm)
+	owner = Vector{Int}(undef, N)
+	ltg = build_local_to_global(N, comm)
+	gtl = Dict{Ti, Ti}()
+	dofowner!(owner, comm)
+	for (i, v) ∈ enumerate(ltg)
+		gtl[v] = i
+	end
+	# Dictionary maps owner to ghost DOFs
+	recvmap_global = Dict{Int, Set{Ti}}()
+	for i ∈ 1:A.n
+		for k in nzrange(A, i)
+			j = A.rowval[k]
+			r = owner[j]
+			if r ≠ myrank
+				push!(get!(recvmap_global, r, Set{Ti}()), j)
+			end
+		end
+	end
+
+	n_ghosts = 1
+	# Maps global index to the index in $ghosts 
+	ghosts_idx = Dict{Ti, Ti}()
+
+	for (_, gset) ∈ recvmap_global
+		for g ∈ gset
+			if !haskey(ghosts_idx, g)
+				ghosts_idx[g] = n_ghosts
+				n_ghosts += 1
+			end
+		end
+	end
+	# Map ghost indices to local values
+	recvmap = Dict{Ti, Vector{Ti}}()
+	for (k, v) ∈ recvmap_global
+		buf = Vector{Ti}(undef, length(v))
+		for (i, j) ∈ enumerate(v)
+			buf[i] = j
+		end
+		recvmap[k] = buf
+	end
+	# Map local index to owner
+	sendmap = build_sendmap(recvmap, comm)
+
+	return DofLayout{Ti}(ghosts_idx, recvmap, sendmap, ltg, gtl, owner)
+end
+function build_sendmap(recvmap::Dict{Ti, Vector{Ti}}, comm::MPI.Comm) where {Ti}
+	send_counts = zeros(Int, MPI.Comm_size(comm))
+	for (k, v) ∈ recvmap
+		send_counts[k+1] = length(v)
+	end
+
+	MPI.Alltoall!(UBuffer(send_counts, 1), comm)
+
+	reqs = MPI.Request[]
+	for (k, v) ∈ recvmap
+		push!(reqs, MPI.Isend(v, comm; dest = k))
+	end
+
+	sendmap = Dict{Int, Vector{Ti}}()
+	for (idx, counts) ∈ enumerate(send_counts)
+		if counts > 0
+			buf = Vector{Ti}(undef, counts)
+			sendmap[idx-1] = buf
+			push!(reqs, MPI.Irecv!(buf, comm; source = idx-1))
+		end
+	end
+
+
+	MPI.Waitall!(reqs)
+
+	return sendmap
+end
+
+struct AMG_level_MPI{Tv, Ti}
+	A::SparseMatrixCSC{Tv, Ti}
+	P::SparseMatrixCSC{Tv, Ti}
+	Pᵀ::SparseMatrixCSC{Tv, Ti}
+	x::Vector{Tv}
+	b::Vector{Tv}
+	r::Vector{Tv}
+	x_ghosts::Vector{Tv}
+	r_ghosts::Vector{Tv}
+	c_ghosts::Vector{Tv}
+	interior::Vector{Ti}
+	interface::Vector{Ti}
+	layout::DofLayout{Ti}
+	layoutᵣ::DofLayout{Ti}
+	layoutᵧ::DofLayout{Ti}
+end
+function AMG_level_MPI(
+	A::SparseMatrixCSC{Tv, Ti},
+	P::SparseMatrixCSC{Tv, Ti},
+	Pᵀ::SparseMatrixCSC{Tv, Ti},
+	comm::MPI.Comm,
+) where {Tv, Ti}
+
+	myrank = MPI.Comm_rank(comm)
+	layout = DofLayout(A, comm)
+	layoutᵣ = DofLayout(Pᵀ, comm)
+	layoutᵧ = DofLayout(P, comm)
+	interior = Ti[]
+	interface = Ti[]
+	for i ∈ 1:A.n
+		isinterface = false
+		for k ∈ nzrange(A, i)
+			j = A.rowval[k]
+			if layout.owner[j] ≠ myrank
+				isinterface = true
+			end
+		end
+		if isinterface
+			push!(interface, convert(Ti, i))
+		else
+			push!(interior, convert(Ti, i))
+		end
+	end
+	x = Vector{Tv}(undef, A.n)
+	b = similar(x)
+	r = similar(x)
+	x_ghosts = Vector{Tv}(undef, length(layout.ghosts_idx))
+	r_ghosts = Vector{Tv}(undef, length(layoutᵣ.ghosts_idx))
+	c_ghosts = Vector{Tv}(undef, length(layoutᵧ.ghosts_idx))
+
+	return AMG_level_MPI(A, P, Pᵀ, x, b, r, x_ghosts, r_ghosts, c_ghosts, interior, interface, layout, layoutᵣ, layoutᵧ)
+end
 
 struct AMG_data_MPI{Tv, Ti}
-	n_levels :: Int
-	levels   :: Vector{AMG_level{Tv, Ti}}
-	A₀     :: SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}
+	n_levels::Int
+	levels::Vector{AMG_level_MPI{Tv, Ti}}
+	A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}
 	function AMG_data_MPI{Tv, Ti}(
 		levels::Vector{AMG_level_MPI{Tv, Ti}},
 		A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing},
@@ -176,7 +222,8 @@ struct AMG_data_MPI{Tv, Ti}
 		return new(n_levels, levels, A₀)
 	end
 end
-AMG_data(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}) where {Tv, Ti} = AMG_data{Tv, Ti}(levels, A₀)
+AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}) where {Tv, Ti} =
+	AMG_data_MPI{Tv, Ti}(levels, A₀)
 
 function AMG_size(AMG)
 	s = Base.summarysize(AMG.A₀)

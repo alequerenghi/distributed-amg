@@ -1,6 +1,5 @@
-using Distributed
 
-@everywhere using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads, MPI, MPIPreferences
+using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads, MPI, MPIPreferences
 
 include("src/ijv_post.jl")
 include("src/queue.jl")
@@ -14,7 +13,6 @@ include("src/sync_threads.jl")
 include("src/levels.jl")
 include("src/SMv.jl")
 include("src/SMv_threads.jl")
-include("src/SMV_distributed.jl")
 include("src/SMV_MPI.jl")
 include("src/bicgstab.jl")
 include("src/poisson_2D_matrices.jl")
