@@ -253,28 +253,15 @@ Modified main to accept external parameter
 
 # Parallelization of Multi-Grid Methods using a Non-Overlapping Domain Decomposition Data Structure
 
-## Parallel Multi-Grid Algorithm
+## DONE
 
-### Hierarchical Triangulations
+- parallel GS for smoothing
+- data structure to hold distributed AMG level
+- distributed AMG code
 
-Suppose that the decomposition of the domain $\omega$ into _p_ non-overlapping subdomains $\Omega_i$ is given.  
-Decomposition of the coupling boundary into basic lines (either a part of the intersection of a subomain with the boundary of the domain or a part of thte intersection of the boundaries of two neighboring subdomains).  
-For each basic line:
+## TODO
 
-- fix the number of nodes and distribution method
-- generate the triangulation
-
-This is done using parmesh.  
-Points are classified into:
-
-- cross points (vertices)
-- edge coupling nodes (on basic lines)
-- inner nodes
-
-Global numbering order:
-
-- cross-points
-- edge coupling nodes, for $\Gamma_{C,1},\dots,\Gamma_{C,j_C}$
-- inner nodes of $\Omega_1,\dots,\Omega_p$
-
-### Non-Overalpping Domain Decomposition Data Structure
++ reduce communication in GS
++ define ordering to improve efficiency
++ use METIS to partition each domain effectively
++ hypre implementation of GS to increase efficiency

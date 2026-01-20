@@ -18,6 +18,7 @@ include("src/SMV_distributed.jl")
 include("src/SMV_MPI.jl")
 include("src/bicgstab.jl")
 include("src/poisson_2D_matrices.jl")
+include("src/1D_matrices.jl")
 include("src/utilities.jl")
 include("src/kernel/kernel_spmv.jl")
 
