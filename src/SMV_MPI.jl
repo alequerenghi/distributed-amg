@@ -130,6 +130,7 @@ function correction_MPI!(amg::AMG_data_MPI{Tv, Ti}, l, comm::MPI.Comm) where {Tv
 	gₗ₊₁ = amg.levels[l].c_ghosts
 	layoutₗ₊₁ = amg.levels[l].layoutᵧ
 
+	# println(l)
 	# manca soltanto da capire qui quale livello di layout ha gli indici da scambiare dei ghost.
 	haloexchange!(xₗ₊₁, gₗ₊₁, layoutₗ₊₁, l, comm)
 	CSR_mul_MPI!(r, P, xₗ₊₁, gₗ₊₁, layoutₗ₊₁, comm)
@@ -144,6 +145,14 @@ function restriction!(amg::AMG_data_MPI{Tv, Ti}, l, comm::MPI.Comm) where {Tv, T
 	bₗ₊₁ = amg.levels[l+1].b
 	Pᵀ = level.Pᵀ
 	layout = level.layoutᵣ
+
+	# for i ∈ 0:2
+	# 	if i == MPI.Comm_rank(comm)
+	# 		println(layout.sendmap)
+	# 		show(stdout, "text/plain", Pᵀ)
+	# 	end
+	# 	MPI.Barrier(comm)
+	# end
 
 	haloexchange!(r, r_ghosts, layout, l, comm)
 	CSR_mul_MPI!(bₗ₊₁, Pᵀ, r, r_ghosts, layout, comm)

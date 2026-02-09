@@ -1,16 +1,20 @@
 include("AMG.jl")
 
-function main(; N = 10_000, N_AMG_iter = 20, ω = 1.0, θ = 0.2)
+function main(; N = 1_000, N_AMG_iter = 20, ω = 1.0, θ = 0.2)
 	MPI.Init()
 	comm = MPI.COMM_WORLD
-	rank = MPI.Comm_rank(comm)
+	myrank = MPI.Comm_rank(comm)
 	root = 0
 
 	# Build problem and AMG hierarchy
-	A   = Laplace_1D(N)
-	amg = AMG_initialize_MPI(A, θ, ω, comm; interpolation_flag = 2)
+	A = Laplace_2D_5P(N)
+	if root == myrank
+		amg = setup_MPI(A, θ, ω, comm; interpolation_flag = 2)
+	else
+		amg = setup_MPI(comm)
+	end
 
-	println("$rank: $(length(amg.levels)) levels")
+	println("$myrank: $(length(amg.levels)) levels")
 
 	lvl = amg.levels[1]
 	x, b, r = lvl.x, lvl.b, lvl.r
@@ -20,15 +24,16 @@ function main(; N = 10_000, N_AMG_iter = 20, ω = 1.0, θ = 0.2)
 	x .= 0
 
 	# Build RHS on root and scatter
-	bg = rank == root ? A' * randn(size(A, 1)) : nothing
+	println(size(A))
+	bg = myrank == root ? A' * randn(size(A, 1)) : nothing
 	counts = MPI.Gather(length(b), comm)
-	sendbuf = rank == root ? VBuffer(bg, counts) : VBuffer(nothing)
+	sendbuf = myrank == root ? VBuffer(bg, counts) : VBuffer(nothing)
 	MPI.Scatterv!(sendbuf, b, comm)
 	b0 = copy(b)
 
 	# Buffers for residual gathering
-	rg = rank == root ? Vector{Float64}(undef, sum(counts)) : nothing
-	recvbuf = rank == root ? VBuffer(rg, counts) : VBuffer(nothing)
+	rg = myrank == root ? Vector{Float64}(undef, sum(counts)) : nothing
+	recvbuf = myrank == root ? VBuffer(rg, counts) : VBuffer(nothing)
 
 	# Helper: compute and gather residual
 	function compute_residual!()
@@ -40,23 +45,23 @@ function main(; N = 10_000, N_AMG_iter = 20, ω = 1.0, θ = 0.2)
 
 	# Initial residual
 	compute_residual!()
-	if rank == root
+	if myrank == root
 		r0 = norm(rg) / norm(b0)
 		println("Initial residual: $r0")
 	end
 
 	# AMG iterations
 	for k in 1:N_AMG_iter
-		AMG_MPI!(amg, 1, comm)
+		AMG_MPI!(amg, 1, comm; n_iter = 1)
 		compute_residual!()
 
-		if rank == root
+		if myrank == root
 			println("Iter $k: residual = $(norm(rg))")
 		end
 	end
 
 	# Final check
-	if rank == root
+	if myrank == root
 		rfinal = norm(rg)
 		@assert rfinal < 1e-6 * r0 "AMG did not converge sufficiently"
 		println("AMG test PASSED")

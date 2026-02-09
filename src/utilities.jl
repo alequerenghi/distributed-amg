@@ -12,4 +12,12 @@ function expand_colptr!(colvals::Vector{Ti}, A::SparseMatrixCSC{Tv, Ti}) where {
 	end
 end
 
-get_types(AMG::SparseMatrixCSC{Tv, Ti}) where {Tv, Ti} = (Tv, Ti)
+function get_types(AMG::Union{Nothing, SparseMatrixCSC{Tv, Ti}}, comm::MPI.Comm) where {Tv, Ti}
+	if 0 == MPI.Comm_rank(comm)
+		dtypes = (Tv, Ti)
+	else
+		dtypes = ()
+	end
+	Tvv, Tii = MPI.bcast(dtypes, comm)
+	return (Tvv, Tii)
+end

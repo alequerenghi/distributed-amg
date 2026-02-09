@@ -4,7 +4,7 @@ function main(; N = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 	comm = MPI.COMM_WORLD
 
 	A = Laplace_1D(N)
-	amg = AMG_initialize_MPI(A, θ, ω, comm, interpolation_flag = 2)
+	amg = setup_MPI(A, θ, ω, comm, interpolation_flag = 2)
 
 	iterations_MPI(amg, comm, N_AMG_iter)
 

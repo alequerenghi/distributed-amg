@@ -251,6 +251,67 @@ Then in `iterations` generate a `AMG_level_MPI` for each level and push it into 
 
 Modified main to accept external parameter
 
+# On the parallelization of multi-grid methods using a non-overlapping domain decomposition data structure
+
+Partial faliure
+
+- Missing non-overlapping domain decomposition, maybe introduced in next iteration
+
+Implemented
+
+- Gauss-Seidel type smoother with lagging ghost values
+
+Now operations require exchanges only of ghost values for domains that overlap.
+
+ONLY 1D
+
+## Algorithm
+
+1. Divide matrices into chunks
+2. Define ownership of points individually. Ownership is based on rank and matrix (either A, P or P').
+3. All operations involve exchange of values owned by other ranks
+   - Smoothing uses a lagging method: first perform computations for values that don't depend on other ranks, then update ghosts and compute the remaining values
+   - First exchange ghosts with neighbors and then perform spmv multiplication
+   - At coarse level aggregate info, perform lu solve and distribute solutions
+
+## Data Structures
+
+```julia
+struct DofLayout{Ti}
+	ghosts_idx      :: Dict{Ti, Ti}             # mapping of global index into ghost vector
+	recvmap         :: Dict{Int, Vector{Ti}}    # rank -> DOFs owned by rank (global)
+	sendmap         :: Dict{Int, Vector{Ti}}    # rank -> DOFs to send to rank (global, requires communication to build)
+	local_to_global :: Vector{Ti}
+	global_to_local :: Dict{Ti, Ti}
+	owner           :: Vector{Int}
+end
+```
+
+```julia
+struct AMG_level_MPI{Tv, Ti}
+	A           :: SparseMatrixCSC{Tv, Ti}
+	P           :: SparseMatrixCSC{Tv, Ti}
+	Pᵀ          :: SparseMatrixCSC{Tv, Ti}
+	x           :: Vector{Tv}
+	b           :: Vector{Tv}
+	r           :: Vector{Tv}
+	x_ghosts    :: Vector{Tv}               # ghosts for A
+	r_ghosts    :: Vector{Tv}               # ghosts for restriction  P'
+	c_ghosts    :: Vector{Tv}               # ghosts for recombination P
+	interior    :: Vector{Ti}               # DOFs that have only local dependencies.
+	interface   :: Vector{Ti}               # DOFs that depend on neighbors
+	layout      :: DofLayout{Ti}            # ownership information for A
+	layoutᵣ     :: DofLayout{Ti}            # ownership information for P'
+	layoutᵧ     :: DofLayout{Ti}            # ownership information for P
+end
+```
+
+This should work correctly but now should move to 2D problems.
+
+## METIS
+
+Partitioning of the domain is performed with Metis Graph partitioning.
+
 # Parallelization of Multi-Grid Methods using a Non-Overlapping Domain Decomposition Data Structure
 
 ## DONE
@@ -261,7 +322,7 @@ Modified main to accept external parameter
 
 ## TODO
 
-+ reduce communication in GS
-+ define ordering to improve efficiency
-+ use METIS to partition each domain effectively
-+ hypre implementation of GS to increase efficiency
+- reduce communication in GS
+- define ordering to improve efficiency
+- use METIS to partition each domain effectively
+- hypre implementation of GS to increase efficiency

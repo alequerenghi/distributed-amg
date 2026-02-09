@@ -39,16 +39,8 @@ function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag =
 	A₀ = 0
 	coarse_condition = true
 	while coarse_condition
-		node_status = CF_splitting(Al, θ)
-		if interpolation_flag == 1
-			Pl = direct_interpolation_from_CF(Al, node_status, θ)
-		elseif interpolation_flag == 2
-			Pl = standard_interpolation_from_CF(Al, node_status, θ)
-		elseif interpolation_flag == 3
-			Pl = direct_interpolation_EPT_from_CF(Al, node_status, θ)
-		elseif interpolation_flag == 4
-			Pl = standard_interpolation_EPT_from_CF(Al, node_status, θ)
-		end
+		# show(stdout, "text/plain", Al)
+		Pl = get_interpolant(Al, θ, interpolation_flag)
 		push!(levels, AMG_level(Al, Pl, ω))
 		NF = size(Al, 1)
 		Al = Pl * Al * levels[l].Pᵀ
@@ -68,58 +60,99 @@ function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag =
 	return AMG_data(levels, A₀)
 end
 
+function get_interpolant(Al::SparseMatrixCSC{Tv, Ti}, θ, interpolation_flag::Integer) where {Tv, Ti}
+	node_status = CF_splitting(Al, θ)
+	if interpolation_flag == 1
+		Pl = direct_interpolation_from_CF(Al, node_status, θ)
+	elseif interpolation_flag == 2
+		Pl = standard_interpolation_from_CF(Al, node_status, θ)
+	elseif interpolation_flag == 3
+		Pl = direct_interpolation_EPT_from_CF(Al, node_status, θ)
+	elseif interpolation_flag == 4
+		Pl = standard_interpolation_EPT_from_CF(Al, node_status, θ)
+	end
+	return Pl
+end
 
+function compute_ownership(Pᵀ, owner, comm)
+	ownership = zeros(Int, MPI.Comm_size(comm))
+	new_owner = Vector{Int32}(undef, Pᵀ.n)
+	for i ∈ 1:Pᵀ.n
+		ownership .= 0
+		for k ∈ nzrange(Pᵀ, i)
+			j = Pᵀ.rowval[k]
+			ownership[owner[j]+1] += 1
+		end
+		new_owner[i] = convert(Int32, argmax(ownership))
+	end
+	return new_owner
+end
 
-function AMG_initialize_MPI(A::Union{SparseMatrixCSC, Nothing}, θ, ω, comm::MPI.Comm; interpolation_flag = 1, n_levels = 5)
+function setup_MPI(A::SparseMatrixCSC{Tv, Ti}, θ, ω, comm::MPI.Comm; interpolation_flag = 1, n_levels = 5) where {Tv, Ti}
 	root = 0
 	myrank = MPI.Comm_rank(comm)
-	if root == myrank
-		dtypes = get_types(A)
-	else
-		dtypes = ()
-	end
-	Tv, Ti = MPI.bcast(dtypes, comm)
+	commsize = MPI.Comm_size(comm)
+	get_types(A, comm)
 	θ = convert(Tv, abs(θ))
 	ω = convert(Tv, abs(ω))
 	levels = Vector{AMG_level_MPI{Tv, Ti}}(undef, 0)
-	Al = A
+
+	owner = Metis.partition(Metis.graph(A), commsize)
+	owner .-= 1
+	sort_idx = sortperm(owner)
+	Aₛ = A[:, sort_idx]
+	acc = counter(owner)
+	sizes = Vector{Ti}(undef, commsize)
+	for i ∈ 1:commsize
+		sizes[i] = get!(acc, i-1, zero(Ti))
+	end
+	Aₗ = scatterv_spm(Aₛ, sizes, comm)
+	MPI.Bcast!(owner, comm)
+	MPI.Scatterv!(VBuffer(sort_idx, sizes), MPI.IN_PLACE, comm)
+	ltg = sort_idx[1:sizes[1]]
 	l = 1
 	coarse_condition = true
 	A₀ = nothing
 	while coarse_condition
-		if root != myrank
-			Al    = nothing
-			Pl    = nothing
-			Plᵀ = nothing
-		else
-			node_status = CF_splitting(Al, θ)
-			if interpolation_flag == 1
-				Pl = direct_interpolation_from_CF(Al, node_status, θ)
-			elseif interpolation_flag == 2
-				Pl = standard_interpolation_from_CF(Al, node_status, θ)
-			elseif interpolation_flag == 3
-				Pl = direct_interpolation_EPT_from_CF(Al, node_status, θ)
-			elseif interpolation_flag == 4
-				Pl = standard_interpolation_EPT_from_CF(Al, node_status, θ)
-			end
-			Plᵀ = sparse(Pl')
+		P = get_interpolant(A, θ, interpolation_flag)
+		Pₛ = P[:, sort_idx]
+		Pₗ = scatterv_spm(Pₛ, sizes, comm)
+		Pᵀ = sparse(P')
+		new_owner = compute_ownership(Pᵀ, owner, comm)
+		new_owner .-= 1
+		sort_idxₙ = sortperm(new_owner)
+		Aₙ = P * A * Pᵀ
+		Aₙₛ = Aₙ[:, sort_idxₙ]
+		acc = counter(new_owner)
+		new_sizes = Vector{Ti}(undef, commsize)
+		for i ∈ 1:commsize
+			new_sizes[i] = get!(acc, i-1, zero(Ti))
 		end
-		Ao   = scatterv_spm(Al, comm, Tv, Ti)
-		P    = scatterv_spm(Pl, comm, Tv, Ti)
-		Pᵀ = scatterv_spm(Plᵀ, comm, Tv, Ti)
-		push!(levels, AMG_level_MPI(Ao, P, Pᵀ, comm))
-		if root == myrank
-			NF = size(Al, 1)
-			Al = Pl * Al * Plᵀ
-			NC = size(Al, 1)
-			#coarse_condition = NC > 200
-			coarse_condition = l <= n_levels
-			if l == n_levels
-				Al = sparse(Al')
-				Al = SparseMatrixCSC{Tv, Ti}(size(Al, 1), size(Al, 2), convert.(Ti, Al.colptr), convert.(Ti, Al.rowval), Al.nzval)
-				A₀ = lu(Al)
-			end
-			@printf("Level %2d, F/C = %7d/%d (%.1f)\n", l, NF, NC, NF / NC)
+		Aₙₗ = scatterv_spm(Aₙₛ, new_sizes, comm)
+		Pᵀₛ = Pᵀ[:, sort_idxₙ]
+		Pᵀₗ = scatterv_spm(Pᵀₛ, new_sizes, comm)
+		MPI.Bcast!(new_owner, comm)
+		MPI.Scatterv!(VBuffer(sort_idxₙ, new_sizes), MPI.IN_PLACE, comm)
+		ltgₙ = sort_idxₙ[1:new_sizes[1]]
+		# send(new_owner)
+		push!(levels, AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, owner, new_owner, ltg, ltgₙ, comm))
+
+		NF = size(A, 1)
+		NC = size(Aₙ, 1)
+		@printf("Level %2d, F/C = %7d/%d (%.1f)\n", l, NF, NC, NF / NC)
+		#coarse_condition = NC > 200
+		A = Aₙ
+		Aₗ = Aₙₗ
+		owner = new_owner
+		sort_idx = sort_idxₙ
+		ltg = ltgₙ
+		sizes = new_sizes
+		coarse_condition = l <= n_levels
+		if l == n_levels
+			A = A[sort_idxₙ, sort_idxₙ]
+			A = sparse(A')
+			A = SparseMatrixCSC{Tv, Ti}(size(A, 1), size(A, 2), convert.(Ti, A.colptr), convert.(Ti, A.rowval), A.nzval)
+			A₀ = lu(A)
 		end
 		coarse_condition = MPI.Bcast(coarse_condition, root, comm)
 		l = l + 1
@@ -127,54 +160,93 @@ function AMG_initialize_MPI(A::Union{SparseMatrixCSC, Nothing}, θ, ω, comm::MP
 	return AMG_data_MPI(levels, A₀)
 end
 
-
-function scatterv_spm(A::Union{SparseMatrixCSC, Nothing}, comm::MPI.Comm, Tv::DataType, Ti::DataType)
-	comm_rank = MPI.Comm_rank(comm)
-	comm_size = MPI.Comm_size(comm)
-	root = 0
-
-	if root == comm_rank
-		lengths = [A.m, A.n]
-	else
-		lengths = Vector{Ti}(undef, 2)
+function setup_MPI(comm::MPI.Comm)
+	(Tv, Ti) = get_types(nothing, comm)
+	levels = Vector{AMG_level_MPI{Tv, Ti}}(undef, 0)
+	Aₗ = scatterv_spm(comm, Tv, Ti)
+	owner = MPI.Bcast!(Vector{Int32}(undef, Aₗ.m), comm)
+	ltg = MPI.Scatterv!(VBuffer(nothing), Vector{Ti}(undef, Aₗ.n), comm)
+	coarse_condition = true
+	while coarse_condition
+		Pₗ = scatterv_spm(comm, Tv, Ti)
+		Aₙₗ = scatterv_spm(comm, Tv, Ti)
+		Pᵀₗ = scatterv_spm(comm, Tv, Ti)
+		new_owner = MPI.Bcast!(Vector{Int32}(undef, Aₙₗ.m), comm)
+		ltgₙ = MPI.Scatterv!(VBuffer(nothing), Vector{Ti}(undef, Aₙₗ.n), comm)
+		push!(levels, AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, owner, new_owner, ltg, ltgₙ, comm))
+		Aₗ = Aₙₗ
+		owner = new_owner
+		ltg = ltgₙ
+		coarse_condition = MPI.Bcast(coarse_condition, 0, comm)
 	end
+	return AMG_data_MPI(levels, nothing)
+end
+
+
+function scatterv_spm(A::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, comm::MPI.Comm) where {Tv, Ti}
+	commsize = MPI.Comm_size(comm)
+
+	lengths = [A.m, A.n]
 
 	MPI.Bcast!(lengths, comm)
 	M, N = lengths
 
+	cols = MPI.Scatter(sizes, Ti, comm)
+
 	# BCAST A
-	if comm_rank == root
-		sreqs = MPI.MultiRequest(comm_size - 1)
-		for i ∈ 1:(comm_size-1)
-			send_range = myrange(N, comm_size, i + 1)
-			start, stop = send_range.start, send_range.stop
-			MPI.Isend(A.colptr[start:(stop+1)], comm, sreqs[i]; dest = i)
-		end
-		MPI.Waitall(sreqs)
-		vals_sizes = compute_col_ranges(A.colptr, comm_size)
-		sizes_sendbuf = UBuffer(vals_sizes, 1)
-		rowval_sendbuf = VBuffer(A.rowval, vals_sizes)
-		nzval_sendbuf = VBuffer(A.nzval, vals_sizes)
-		q, r = divrem(N, comm_size)
-		colptrs = A.colptr[1:(r==0 ? q+1 : q+2)]
-	else
-		colptrs = MPI.Recv!(Vector{Ti}(undef, length(myrange(N, comm_size, comm_rank + 1)) + 1), comm; source = root)
-		sizes_sendbuf = UBuffer(nothing)
-		rowval_sendbuf = VBuffer(nothing)
-		nzval_sendbuf = VBuffer(nothing)
+	cumulative = cumsum(sizes)
+	sreqs = MPI.MultiRequest(commsize - 1)
+	for i ∈ 1:(commsize-1)
+		start = cumulative[i]+1
+		stop = cumulative[i+1]
+		# send the respective portion of the colptr vector to each rank
+		MPI.Isend(A.colptr[start:(stop+1)], comm, sreqs[i]; dest = i)
 	end
-	rowval_size = MPI.Scatter(sizes_sendbuf, Ti, comm)
+	# compute how many elements each rank has to receive
+	n_elements = Vector{Ti}(undef, commsize)
+	for i ∈ 1:commsize
+		start = i>1 ? cumulative[i-1]+1 : 1
+		stop = cumulative[i]
+		n_elements[i] = A.colptr[stop+1] - A.colptr[start]
+	end
+	# I know already the size of the vector being sent to me
+	# sizes_sendbuf = UBuffer(sizes, 1)
+	rowval_sendbuf = VBuffer(A.rowval, n_elements)
+	nzval_sendbuf = VBuffer(A.nzval, n_elements)
+	MPI.Waitall(sreqs)
+	colptrs = A.colptr[1:(cumulative[1]+1)]
+	rowval_size = colptrs[end] - colptrs[1]
 	rowvals = MPI.Scatterv!(rowval_sendbuf, Vector{Ti}(undef, rowval_size), comm)
 	nzvals = MPI.Scatterv!(nzval_sendbuf, Vector{Tv}(undef, rowval_size), comm)
 
 	colptrs .-= minimum(colptrs) - 1
 	return SparseMatrixCSC{Tv, Ti}(M, length(colptrs) - 1, colptrs, rowvals, nzvals)
-
 end
 
+function scatterv_spm(comm::MPI.Comm, Tv::DataType, Ti::DataType)
+	root = 0
 
-get_params(A::AMG_data{Tv, Ti}) where {Tv, Ti} = (Tv, Ti)
+	lengths = Vector{Ti}(undef, 2)
 
+	MPI.Bcast!(lengths, comm)
+	M, N = lengths
+
+	cols = MPI.Scatter(nothing, Ti, comm)
+
+	# BCAST A
+	colptrs = MPI.Recv!(Vector{Ti}(undef, cols+1), comm; source = root)
+	# sizes_sendbuf = UBuffer(nothing)
+	rowval_sendbuf = VBuffer(nothing)
+	nzval_sendbuf = VBuffer(nothing)
+
+	# rowval_size = MPI.Scatter(sizes_sendbuf, Ti, comm)
+	rowval_size = colptrs[end] - colptrs[1]
+	rowvals = MPI.Scatterv!(rowval_sendbuf, Vector{Ti}(undef, rowval_size), comm)
+	nzvals = MPI.Scatterv!(nzval_sendbuf, Vector{Tv}(undef, rowval_size), comm)
+
+	colptrs .-= minimum(colptrs) - 1
+	return SparseMatrixCSC{Tv, Ti}(M, length(colptrs) - 1, colptrs, rowvals, nzvals)
+end
 
 function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
@@ -200,7 +272,7 @@ function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	return nothing
 end
 
-function AMG_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, comm::MPI.Comm; n_iter = 1) where {Tv, Ti}
+function AMG_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, comm::MPI.Comm; n_iter = 5) where {Tv, Ti}
 	myrank = MPI.Comm_rank(comm)
 	root = 0
 	commsize = MPI.Comm_size(comm)
@@ -239,6 +311,7 @@ function coarse_solve!(
 	comm::MPI.Comm,
 ) where {Tv, Ti}
 
+	# println(l)
 	myrank = MPI.Comm_rank(comm)
 	root = 0
 	x = amg.levels[l].x

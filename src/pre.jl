@@ -32,62 +32,19 @@ struct AMG_data{Tv, Ti}
 end
 AMG_data(levels::Vector{AMG_level{Tv, Ti}}, A₀::SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}) where {Tv, Ti} = AMG_data{Tv, Ti}(levels, A₀)
 
-function dofowner!(owner::Vector{Int}, comm::MPI.Comm)
-	P = MPI.Comm_size(comm)
-
-	base, rem = divrem(length(owner), P)
-
-	for j ∈ 0:(length(owner)-1)
-		if j < (base + 1) * rem
-			owner[j+1] = j ÷ (base + 1)
-		else
-			owner[j+1] = rem + (j - (base + 1) * rem) ÷ base
-		end
-	end
-	return nothing
-end
-
-function rank_start(r::Int, N::Int, comm::MPI.Comm)
-	P    = MPI.Comm_size(comm)
-	base = N ÷ P
-	rem  = N % P
-
-	if r < rem
-		return r * (base + 1) + 1
-	else
-		return rem * (base + 1) + (r - rem) * base + 1
-	end
-end
-
-function rank_ndofs(r::Int, N::Int, comm::MPI.Comm)
-	P = MPI.Comm_size(comm)
-	base, rem = divrem(N, P)
-	return r < rem ? base + 1 : base
-end
-
-function build_local_to_global(N::Int, comm::MPI.Comm)
-	r     = MPI.Comm_rank(comm)
-	start = rank_start(r, N, comm)
-	nloc  = rank_ndofs(r, N, comm)
-
-	return collect(start:(start+nloc-1))
-end
-
 struct DofLayout{Ti}
 	ghosts_idx::Dict{Ti, Ti}
 	recvmap::Dict{Int, Vector{Ti}}
 	sendmap::Dict{Int, Vector{Ti}}
 	local_to_global::Vector{Ti}
 	global_to_local::Dict{Ti, Ti}
-	owner::Vector{Int}
+	owner::Vector{Int32}
 end
-function DofLayout(A::SparseMatrixCSC{Tv, Ti}, comm::MPI.Comm) where {Tv, Ti}
-	N = A.m
+function DofLayout(A::SparseMatrixCSC{Tv, Ti}, ltg::Vector{Ti}, owner::Vector{Int32}, comm::MPI.Comm) where {Tv, Ti}
 	myrank = MPI.Comm_rank(comm)
-	owner = Vector{Int}(undef, N)
-	ltg = build_local_to_global(N, comm)
+	# @assert A.n == length(owner) "$myrank: $(A.n) != $(length(owner))"
+	# @assert A.m == length(ltg) "$myrank: $(A.m) != $(length(ltg))"
 	gtl = Dict{Ti, Ti}()
-	dofowner!(owner, comm)
 	for (i, v) ∈ enumerate(ltg)
 		gtl[v] = i
 	end
@@ -151,7 +108,6 @@ function build_sendmap(recvmap::Dict{Ti, Vector{Ti}}, comm::MPI.Comm) where {Ti}
 		end
 	end
 
-
 	MPI.Waitall!(reqs)
 
 	return sendmap
@@ -177,13 +133,29 @@ function AMG_level_MPI(
 	A::SparseMatrixCSC{Tv, Ti},
 	P::SparseMatrixCSC{Tv, Ti},
 	Pᵀ::SparseMatrixCSC{Tv, Ti},
+	owner::Vector{Int32},
+	new_owner::Vector{Int32},
+	ltg::Vector{Ti},
+	ltgₙ::Vector{Ti},
 	comm::MPI.Comm,
 ) where {Tv, Ti}
 
 	myrank = MPI.Comm_rank(comm)
-	layout = DofLayout(A, comm)
-	layoutᵣ = DofLayout(Pᵀ, comm)
-	layoutᵧ = DofLayout(P, comm)
+	layout = DofLayout(A, ltg, owner, comm)
+	# @assert Pᵀ.n == length(owner) "$myrank: $(Pᵀ.n) != $(length(new_owner))"
+	# @assert Pᵀ.m == length(ltg) "$myrank: $(Pᵀ.m) != $(length(ltg))"
+	layoutᵣ = DofLayout(Pᵀ, ltg, owner, comm)
+	layoutᵧ = DofLayout(P, ltgₙ, new_owner, comm)
+	# for i in 0:2
+	# 	if i == myrank
+	# 		println(layoutᵣ.recvmap)
+	# 		println(layoutᵣ.sendmap)
+	# 		# println(layout.global_to_local)
+	# 		show(stdout, "text/plain", Pᵀ')
+	# 		println("\n")
+	# 	end
+	# 	MPI.Barrier(comm)
+	# end
 	interior = Ti[]
 	interface = Ti[]
 	for i ∈ 1:A.n

@@ -1,8 +1,8 @@
 include("AMG.jl")
 
-function main(; N_points = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
+function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 	# test 9 point FD laplacian matrix = -∇² on 500x500 2D grid
-	A = Laplace_2D_9P(N_points)# A = sparseMatrixForAMG
+	A = Laplace_2D_5P(N_points)# A = sparseMatrixForAMG
 	# To use RBF-FD discretization of -∇²
 	# minus sign because A must be positive definite, transpose because it must be stored by rows
 	#A = sparse(-∇²')

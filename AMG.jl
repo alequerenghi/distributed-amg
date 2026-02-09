@@ -1,5 +1,4 @@
-
-using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads, MPI, MPIPreferences
+using SparseArrays, SuiteSparse, LinearAlgebra, Printf, Base.Threads, MPI, MPIPreferences, Metis, DataStructures
 
 include("src/ijv_post.jl")
 include("src/queue.jl")
