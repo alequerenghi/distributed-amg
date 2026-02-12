@@ -1,5 +1,3 @@
-using MPI, BenchmarkTools, SparseArrays
-
 include("AMG.jl")
 include("main_serial.jl")
 include("main_MPI.jl")
@@ -12,24 +10,25 @@ function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2, n_smooth = 
 	root      = 0
 
 	if comm_rank == root
-		A   = Laplace_2D_9P(N_points)
+		A   = Laplace_1D(N_points)
 		amg = AMG_initialize(A, θ, ω; interpolation_flag = 2)
 
 		amg.levels[1].b .= A' * ones(size(A, 1))
 		amg.levels[1].x .= 0
+		bserial = @benchmark iterations($amg, $n_smooth, $N_AMG_iter) samples = 100 seconds = 100 evals = 1
+		println("\nSerial version")
+		show(stdout, MIME("text/plain"), bserial)
+		println('\n')
+		amg = setup_MPI(A, θ, ω, comm; interpolation_flag = 2)
 	else
-		amg = nothing
+		amg = setup_MPI(comm)
 	end
 
 	bmpi = @benchmark iterations_MPI($amg, $comm, $N_AMG_iter) samples = 100 seconds = 100 evals = 1 teardown = (MPI.Barrier($comm))
 
 	if 0 == comm_rank
-		bserial = @benchmark iterations($amg, $n_smooth, $N_AMG_iter) samples = 100 seconds = 100 evals = 1
-		println("\nSerial version")
-		show(stdout, MIME("text/plain"), bserial)
 		println("\n\nMPI version")
 		show(stdout, MIME("text/plain"), bmpi)
-		println('\n')
 	end
 
 	MPI.Barrier(comm)
