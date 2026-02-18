@@ -1,72 +1,81 @@
-function CSR_mul_MPI!(y::Vector{Tv}, M::SparseMatrixCSC{Tv, Ti}, x::Vector{Tv}, ghosts::Vector{Tv}, layout::DofLayout{Ti}, comm::MPI.Comm) where {Tv, Ti}
-	gtl = layout.global_to_local
-	ghostᵢ = layout.ghosts_idx
-	owner = layout.owner
-	myrank = MPI.Comm_rank(comm)
-	rows = size(M, 2)
+function CSR_mul_MPI!(y::Vector{Tv}, x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l::Integer, comm::MPI.Comm) where {Tv, Ti}
+	M_dia = layout.M_local
+	M_off = layout.M_ghost
+	ghosts = layout.ghosts
+	rows = size(M_dia, 2)
 	z = zero(Tv)
+
+	reqs = haloexchange!(x, layout, l, comm)
+
 	for i ∈ 1:rows
 		s = z
-		for k ∈ nzrange(M, i)
-			j = M.rowval[k]
-			v = M.nzval[k]
-			if myrank == owner[j]
-				s += v * x[gtl[j]]
-			else
-				s += v * ghosts[ghostᵢ[j]]
-			end
+		for k ∈ nzrange(M_dia, i)
+			j = M_dia.rowval[k]
+			v = M_dia.nzval[k]
+			s += v * x[j]
 		end
 		y[i] = s
+	end
+
+	haloupdate!(layout, reqs, comm)
+
+	for i ∈ 1:rows
+		s = zero(Tv)
+		for k ∈ nzrange(M_off, i)
+			j = M_off.rowval[k]
+			v = M_off.nzval[k]
+			s += v * ghosts[j]
+		end
+		y[i] += s
 	end
 	return nothing
 end
 
 function smooth_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, n_iter::Integer, comm::MPI.Comm) where {Tv, Ti}
-	level     = amg.levels[l]
-	A         = level.A
-	b         = level.b
-	x         = level.x
-	ghosts    = level.x_ghosts
-	layout    = level.layout
-	interior  = level.interior
-	interface = level.interface
-	ghostᵢ  = layout.ghosts_idx
-	gtl       = layout.global_to_local
-	ltg       = layout.local_to_global
-	owner     = layout.owner
-	myrank    = MPI.Comm_rank(comm)
+	lvl       = amg.levels[l]
+	b         = lvl.b
+	x         = lvl.x
+	layout    = lvl.layout
+	ghosts    = layout.ghosts
+	A_diag    = layout.M_local
+	A_off     = layout.M_ghost
+	interior  = lvl.interior
+	interface = lvl.interface
+	rows      = A_diag.n
 
 	for _ ∈ 1:n_iter
-
-		haloexchange!(x, ghosts, layout, l, comm)
 		for i in interior
 			diag = zero(Tv)
 			s = zero(Tv)
-			for k ∈ nzrange(A, i)
-				j = A.rowval[k]
-				v = A.nzval[k]
-				if ltg[i] == j
+			for k ∈ nzrange(A_diag, i)
+				j = A_diag.rowval[k]
+				v = A_diag.nzval[k]
+				if i == j
 					diag = v
 				else
-					s += v * x[gtl[j]]
+					s += v * x[j]
 				end
 			end
 			x[i] = (b[i] - s) / diag
 		end
-		haloexchange!(x, ghosts, layout, l, comm)
+		reqs = haloexchange!(x, layout, l, comm)
+		haloupdate!(layout, reqs, comm)
 		for i ∈ interface
 			diag = zero(Tv)
 			s = zero(Tv)
-			for k in nzrange(A, i)
-				j = A.rowval[k]
-				v = A.nzval[k]
-				if ltg[i] == j
+			for k in nzrange(A_diag, i)
+				j = A_diag.rowval[k]
+				v = A_diag.nzval[k]
+				if i == j
 					diag = v
-				elseif owner[j] == myrank
-					s += v * x[gtl[j]]
 				else
-					s += v * ghosts[ghostᵢ[j]]
+					s += v * x[j]
 				end
+			end
+			for k ∈ nzrange(A_off, i)
+				j = A_off.rowval[k]
+				v = A_off.nzval[k]
+				s += v * ghosts[j]
 			end
 			x[i] = (b[i] - s) / diag
 		end
@@ -74,29 +83,35 @@ function smooth_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, n_iter::Integer, com
 	return nothing
 end
 
-function haloexchange!(x::Vector{Tv}, ghosts::Vector{Tv}, layout::DofLayout{Ti}, l::Integer, comm::MPI.Comm) where {Tv, Ti}
-	gtl = layout.global_to_local
-	ghosts_idx = layout.ghosts_idx
+function haloexchange!(x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l::Integer, comm::MPI.Comm) where {Tv, Ti}
 	sendmap = layout.sendmap
-	recvmap = layout.recvmap
-	sendbuf = Dict{Int, Vector{Tv}}(k => Vector{Tv}(undef, length(v)) for (k, v) in sendmap)
-	recvbuf = Dict{Int, Vector{Tv}}(k => Vector{Tv}(undef, length(v)) for (k, v) in recvmap)
+	sendbuf = layout.sendbufs
+	recvbuf = layout.recvbufs
 
-	reqs = MPI.Request[]
-	for (k, _) ∈ recvmap
-		req = MPI.Irecv!(recvbuf[k], comm; source = k, tag = l)
-		push!(reqs, req)
+	reqs = MPI.MultiRequest(length(recvbuf) + length(sendbuf))
+	rᵢ = 1
+	for (k, v) ∈ recvbuf
+		MPI.Irecv!(v, comm, reqs[rᵢ]; source = k, tag = l)
+		rᵢ += 1
 	end
 	for (k, v) ∈ sendmap
 		buf = sendbuf[k]
-		for j in eachindex(v)
-			i = gtl[v[j]]
-			buf[j] = x[i]
+		for (i, j) in enumerate(v)
+			buf[i] = x[j]
 		end
-		req = MPI.Isend(buf, comm; dest = k, tag = l)
-		push!(reqs, req)
+		MPI.Isend(buf, comm, reqs[rᵢ]; dest = k, tag = l)
+		rᵢ += 1
 	end
-	MPI.Waitall!(reqs)
+	return reqs
+end
+
+function haloupdate!(layout::DofLayout{Tv, Ti}, reqs::MPI.MultiRequest, comm::MPI.Comm) where {Tv, Ti}
+	recvmap = layout.recvmap
+	recvbuf = layout.recvbufs
+	ghosts = layout.ghosts
+	ghosts_idx = layout.ghosts_idx
+
+	MPI.Waitall(reqs)
 	for (k, v) in recvmap
 		buf = recvbuf[k]
 		for i in eachindex(v)
@@ -108,15 +123,12 @@ function haloexchange!(x::Vector{Tv}, ghosts::Vector{Tv}, layout::DofLayout{Ti},
 end
 
 function residuals_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, comm::MPI.Comm) where {Tv, Ti}
-	level  = amg.levels[l]
-	A      = level.A
-	x      = level.x
-	b      = level.b
-	r      = level.r
-	ghosts = level.x_ghosts
+	level = amg.levels[l]
+	x     = level.x
+	b     = level.b
+	r     = level.r
 
-	haloexchange!(x, ghosts, level.layout, l, comm)
-	CSR_mul_MPI!(r, A, x, ghosts, level.layout, comm)
+	CSR_mul_MPI!(r, x, level.layout, l, comm)
 	r .= b .- r
 	return nothing
 end
@@ -124,37 +136,21 @@ end
 function correction_MPI!(amg::AMG_data_MPI{Tv, Ti}, l, comm::MPI.Comm) where {Tv, Ti}
 	level = amg.levels[l]
 	r = level.r
-	P = level.P
 	x = level.x
 	xₗ₊₁ = amg.levels[l+1].x
-	gₗ₊₁ = amg.levels[l].c_ghosts
-	layoutₗ₊₁ = amg.levels[l].layoutᵧ
+	layoutₗ₊₁ = level.layoutᵧ
 
-	# println(l)
-	# manca soltanto da capire qui quale livello di layout ha gli indici da scambiare dei ghost.
-	haloexchange!(xₗ₊₁, gₗ₊₁, layoutₗ₊₁, l, comm)
-	CSR_mul_MPI!(r, P, xₗ₊₁, gₗ₊₁, layoutₗ₊₁, comm)
+	CSR_mul_MPI!(r, xₗ₊₁, layoutₗ₊₁, l, comm)
 	x .+= r
 	return nothing
 end
 
 function restriction!(amg::AMG_data_MPI{Tv, Ti}, l, comm::MPI.Comm) where {Tv, Ti}
 	level = amg.levels[l]
-	r_ghosts = level.r_ghosts
 	r = level.r
 	bₗ₊₁ = amg.levels[l+1].b
-	Pᵀ = level.Pᵀ
 	layout = level.layoutᵣ
 
-	# for i ∈ 0:2
-	# 	if i == MPI.Comm_rank(comm)
-	# 		println(layout.sendmap)
-	# 		show(stdout, "text/plain", Pᵀ)
-	# 	end
-	# 	MPI.Barrier(comm)
-	# end
-
-	haloexchange!(r, r_ghosts, layout, l, comm)
-	CSR_mul_MPI!(bₗ₊₁, Pᵀ, r, r_ghosts, layout, comm)
+	CSR_mul_MPI!(bₗ₊₁, r, layout, l, comm)
 	return nothing
 end
