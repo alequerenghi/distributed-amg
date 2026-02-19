@@ -32,52 +32,43 @@ function CSR_mul_MPI!(y::Vector{Tv}, x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l
 end
 
 function smooth_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, n_iter::Integer, comm::MPI.Comm) where {Tv, Ti}
-	lvl       = amg.levels[l]
-	b         = lvl.b
-	x         = lvl.x
-	layout    = lvl.layout
-	ghosts    = layout.ghosts
-	A_diag    = layout.M_local
-	A_off     = layout.M_ghost
-	interior  = lvl.interior
-	interface = lvl.interface
-	rows      = A_diag.n
+	lvl    = amg.levels[l]
+	b      = lvl.b
+	x      = lvl.x
+	N_int  = lvl.N_interior
+	layout = lvl.layoutₛ
+	ghosts = layout.ghosts
+	A_diag = layout.M_local
+	A_off  = layout.M_ghost
+	rows   = A_diag.n
+	Md     = lvl.Md
 
 	for _ ∈ 1:n_iter
-		for i in interior
-			diag = zero(Tv)
+		reqs = haloexchange!(x, layout, l, comm)
+		for i ∈ 1:N_int
 			s = zero(Tv)
 			for k ∈ nzrange(A_diag, i)
 				j = A_diag.rowval[k]
 				v = A_diag.nzval[k]
-				if i == j
-					diag = v
-				else
-					s += v * x[j]
-				end
+				s += v * x[j]
 			end
-			x[i] = (b[i] - s) / diag
+			x[i] = s + Md[i] * b[i]
 		end
-		reqs = haloexchange!(x, layout, l, comm)
 		haloupdate!(layout, reqs, comm)
-		for i ∈ interface
+		for i ∈ (N_int+1):size(A_diag, 2)
 			diag = zero(Tv)
 			s = zero(Tv)
 			for k in nzrange(A_diag, i)
 				j = A_diag.rowval[k]
 				v = A_diag.nzval[k]
-				if i == j
-					diag = v
-				else
-					s += v * x[j]
-				end
+				s += v * x[j]
 			end
 			for k ∈ nzrange(A_off, i)
 				j = A_off.rowval[k]
 				v = A_off.nzval[k]
 				s += v * ghosts[j]
 			end
-			x[i] = (b[i] - s) / diag
+			x[i] = s + Md[i] * b[i]
 		end
 	end
 	return nothing

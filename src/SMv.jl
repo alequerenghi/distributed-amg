@@ -30,10 +30,18 @@ function smooth!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	M  = AMG.levels[l].M
 	Md = AMG.levels[l].Md
 	y  = AMG.levels[l].xJacobi
+	z  = zero(Tv)
 	@inbounds @fastmath for _ ∈ 1:n_iter
-		CSR_mul!(y, M, x)
-		y .+= Md .* b
-		x .= y
+		for i ∈ 1:M.n
+			s = z
+			for k ∈ nzrange(M, i)
+				j = M.rowval[k]
+				v = M.nzval[k]
+				s += v * x[j]
+			end
+			x[i] = s + Md[i] * b[i]
+		end
+		# x .= y
 	end
 	return nothing
 end

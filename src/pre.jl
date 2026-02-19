@@ -42,17 +42,15 @@ struct DofLayout{Tv, Ti}
 	sendbufs::Dict{Ti, Vector{Tv}}
 	recvbufs::Dict{Ti, Vector{Tv}}
 end
-function DofLayout(A::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, comm::MPI.Comm) where {Tv, Ti}
+function DofLayout(A::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, perm_rows::Vector{Ti}, perm_cols::Vector{Ti}, comm::MPI.Comm) where {Tv, Ti}
 	myrank = MPI.Comm_rank(comm)
 	cs = cumsum([1; sizes])
 	start = cs[myrank+1]
 	stop = cs[myrank+2] - 1
-	rows = size(A, 2)
-
 
 	ghost_set = Set{Ti}()
 	recvmap_set = Dict{Ti, Set{Ti}}()
-	for i in 1:rows
+	for i in 1:A.n
 		for k in nzrange(A, i)
 			j = A.rowval[k] # This is the Column index (Unknown)
 
@@ -71,49 +69,82 @@ function DofLayout(A::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, comm::MPI.Comm
 	end
 
 	# --- Step 2: Build A_diag and A_off ---
-	Id = Vector{Ti}()
-	Jd = Vector{Ti}()
-	Vd = Vector{Tv}()
+	M_local, M_ghost = separate_local_ghosts(A, ghost_map, start, stop)
 
-	Io = Vector{Ti}()
-	Jo = Vector{Ti}()
-	Vo = Vector{Tv}()
-	for i in 1:rows
-		for k in nzrange(A, i)
-			j_global = A.rowval[k]
-			val = A.nzval[k]
-
-			if j_global >= start && j_global <= stop
-				j_local = j_global - start + 1
-				push!(Id, j_local)  # Col index is now 1..N_local
-				push!(Jd, i)        # Row index (Local 1..Rows) is unchanged
-				push!(Vd, val)
-			else
-				j_ghost = ghost_map[j_global]
-				push!(Io, j_ghost)  # Col index is now 1..N_ghost
-				push!(Jo, i)
-				push!(Vo, val)
-			end
-		end
-	end
-	N_local = stop - start + 1
-	N_ghost = length(ghosts_idx)
-
-	M_local = sparse(Id, Jd, Vd, N_local, rows)
-	M_ghost = sparse(Io, Jo, Vo, N_ghost, rows)
-
+	Mₗₚ = M_local[perm_cols, perm_rows]
+	Mₒₚ = M_ghost[:, perm_rows]
+	# for i in 0:2
+	# 	if i == myrank
+	# 		show(stdout, "text/plain", Mₒₚ)
+	# 		println("\n")
+	# 		show(stdout, "text/plain", M_ghost)
+	# 		println("\n")
+	# 	end
+	# 	MPI.Barrier(comm)
+	# end
 	recvmap = Dict{Ti, Vector{Ti}}()
 	for (k, v) ∈ recvmap_set
 		recvmap[k] = collect(v)
 	end
 	sendmap = build_sendmap(recvmap, start, comm)
+	perm_inv = invperm(perm_cols)
+	for (_, v) ∈ sendmap
+		@inbounds for i ∈ eachindex(v)
+			v[i] = perm_inv[v[i]]
+		end
+	end
 
 	# print maps so that i can see if they are right
-	ghosts = Vector{Tv}(undef, N_ghost)
+	ghosts = Vector{Tv}(undef, size(M_ghost, 1))
 	sendbufs = Dict{Ti, Vector{Tv}}(k => Vector{Tv}(undef, length(v)) for (k, v) in sendmap)
 	recvbufs = Dict{Ti, Vector{Tv}}(k => Vector{Tv}(undef, length(v)) for (k, v) in recvmap)
 
-	return DofLayout{Tv, Ti}(ghost_map, recvmap, sendmap, M_local, M_ghost, ghosts, sendbufs, recvbufs)
+	return DofLayout{Tv, Ti}(ghost_map, recvmap, sendmap, Mₗₚ, Mₒₚ, ghosts, sendbufs, recvbufs)
+end
+
+function separate_local_ghosts(A::SparseMatrixCSC{Tv, Ti}, ghost_map, start, stop) where {Tv, Ti}
+	👻_count = 0
+	for i in 1:size(A, 2)
+		for k in nzrange(A, i)
+			j = A.rowval[k]
+			if j < start || j > stop
+				👻_count += 1
+			end
+		end
+	end
+
+	Id = Vector{Ti}(undef, length(A.nzval) - 👻_count)
+	Jd = Vector{Ti}(undef, length(A.nzval) - 👻_count)
+	Vd = Vector{Tv}(undef, length(A.nzval) - 👻_count)
+
+	Io = Vector{Ti}(undef, 👻_count)
+	Jo = Vector{Ti}(undef, 👻_count)
+	Vo = Vector{Tv}(undef, 👻_count)
+	iₒ = 1
+	iₗ = 1
+	for i ∈ 1:size(A, 2)
+		for k ∈ nzrange(A, i)
+			j   = A.rowval[k]
+			val = A.nzval[k]
+			if j >= start && j <= stop
+				Id[iₗ] = j - start + 1  # Col index is now 1..N_local
+				Jd[iₗ] = i        # Row index (Local 1..Rows) is unchanged
+				Vd[iₗ] = val
+				iₗ += 1
+			else
+				Io[iₒ] = ghost_map[j]  # Col index is now 1..N_ghost
+				Jo[iₒ] = i
+				Vo[iₒ] = val
+				iₒ += 1
+			end
+		end
+	end
+	N_local = stop - start + 1
+	N_ghost = length(ghost_map)
+
+	M_local = sparse(Id, Jd, Vd, N_local, size(A, 2))
+	M_ghost = sparse(Io, Jo, Vo, N_ghost, size(A, 2))
+	return M_local, M_ghost
 end
 
 function build_sendmap(recvmap::Dict{Ti, Vector{Ti}}, start::Integer, comm::MPI.Comm) where {Ti}
@@ -150,9 +181,11 @@ struct AMG_level_MPI{Tv, Ti}
 	x::Vector{Tv}
 	b::Vector{Tv}
 	r::Vector{Tv}
-	interior::Vector{Ti}
-	interface::Vector{Ti}
+	perm::Vector{Ti}
+	Md::Vector{Tv}
+	N_interior::Ti
 	layout::DofLayout{Tv, Ti}
+	layoutₛ::DofLayout{Tv, Ti}
 	layoutᵣ::DofLayout{Tv, Ti}
 	layoutᵧ::DofLayout{Tv, Ti}
 end
@@ -160,59 +193,42 @@ function AMG_level_MPI(
 	A::SparseMatrixCSC{Tv, Ti},
 	P::SparseMatrixCSC{Tv, Ti},
 	Pᵀ::SparseMatrixCSC{Tv, Ti},
+	M::SparseMatrixCSC{Tv, Ti},
+	Md::Vector{Tv},
 	sizes::Vector{Ti},
 	sizesₙ::Vector{Ti},
+	perm::Vector{Ti},
+	permₙ::Vector{Ti},
+	N_interior::Ti,
 	comm::MPI.Comm,
 ) where {Tv, Ti}
-	myrank = MPI.Comm_rank(comm)
-	cs = cumsum(sizes)
-
-	start = myrank > 0 ? cs[myrank]+1 : 1
-	stop = cs[myrank+1]
-	rows = size(A, 2)
-
-	interior = Vector{Ti}()
-	interface = Vector{Ti}()
-	for i ∈ 1:A.n
-		isinterface = false
-		for k ∈ nzrange(A, i)
-			j = A.rowval[k]
-			if j < start || j > stop
-				isinterface = true
-				break
-			end
-		end
-		if isinterface
-			push!(interface, i)
-		else
-			push!(interior, i)
-		end
-	end
-
-	layout = DofLayout(A, sizes, comm)
-	layoutᵣ = DofLayout(Pᵀ, sizes, comm)
-	layoutᵧ = DofLayout(P, sizesₙ, comm)
+	layout = DofLayout(A, sizes, perm, perm, comm)
+	layoutᵣ = DofLayout(Pᵀ, sizes, permₙ, perm, comm)
+	layoutᵧ = DofLayout(P, sizesₙ, perm, permₙ, comm)
+	layoutₛ = DofLayout(M, sizes, perm, perm, comm)
 	x = Vector{Tv}(undef, A.n)
 	b = similar(x)
 	r = similar(x)
 
-	return AMG_level_MPI(x, b, r, interior, interface, layout, layoutᵣ, layoutᵧ)
+	return AMG_level_MPI(x, b, r, perm, Md, N_interior, layout, layoutₛ, layoutᵣ, layoutᵧ)
 end
 
 struct AMG_data_MPI{Tv, Ti}
 	n_levels::Int
 	levels::Vector{AMG_level_MPI{Tv, Ti}}
 	A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}
+	perm::Vector{Ti}
 	function AMG_data_MPI{Tv, Ti}(
 		levels::Vector{AMG_level_MPI{Tv, Ti}},
 		A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing},
+		perm::Vector{Ti},
 	) where {Tv, Ti}
 		n_levels = length(levels)
-		return new(n_levels, levels, A₀)
+		return new(n_levels, levels, A₀, perm)
 	end
 end
-AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}) where {Tv, Ti} =
-	AMG_data_MPI{Tv, Ti}(levels, A₀)
+AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}, perm::Vector{Ti}) where {Tv, Ti} =
+	AMG_data_MPI{Tv, Ti}(levels, A₀, perm)
 
 function AMG_size(AMG)
 	s = Base.summarysize(AMG.A₀)

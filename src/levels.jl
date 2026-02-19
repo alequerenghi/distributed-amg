@@ -1,18 +1,17 @@
 function smoother_op(A::SparseMatrixCSC{Tv, Ti}, ω::Tv) where {Tv, Ti}
 	M = deepcopy(A)
-	Md = Vector{Tv}(undef, A.m)
+	Md = Vector{Tv}(undef, A.n)
 	u = one(Tv)
-	for i ∈ rowrange(A)
+	for i ∈ 1:size(A, 2)
 		aᵢᵢ = u
-		nzᵢ = nzr(A, i)
-		for k ∈ nzᵢ
+		for k ∈ nzrange(A, i)
 			j = A.rowval[k]
 			if i == j
 				aᵢᵢ = A.nzval[k]
 				M.nzval[k] = u - ω
 			end
 		end
-		for k ∈ nzᵢ
+		for k ∈ nzrange(A, i)
 			j = A.rowval[k]
 			v = A.nzval[k]
 			if i != j
@@ -88,7 +87,7 @@ function compute_ownership(Pᵀ::SparseMatrixCSC{Tv, Ti}, owner::Vector{Int32}, 
 	return new_owner
 end
 
-function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2, ω = 0.1, interpolation_flag = 2)
+function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2, ω = 1.0, interpolation_flag = 2)
 	root = 0
 	commsize = MPI.Comm_size(comm)
 	myrank = MPI.Comm_rank(comm)
@@ -107,39 +106,49 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 		for i ∈ 1:commsize
 			sizes[i] = get!(acc, i, zero(Ti))
 		end
+		M, Md = smoother_op(A, ω)
+		Mₛ = M[sort_idx, sort_idx]
+		Mdₛ = Md[sort_idx]
 		Aₗ = scatterv_spm(Tv, Ti, Aₛ, sizes, comm)
+		Mₗ = scatterv_spm(Tv, Ti, Mₛ, sizes, comm)
+		sendbuf = VBuffer(Mdₛ, sizes)
 	else
 		Aₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
+		Mₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
+		sendbuf = VBuffer(nothing)
 	end
 	MPI.Bcast!(sizes, comm)
+	perm, N_interior = interior_permutation(Aₗ, sizes, comm)
+	Mdₗ = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, sizes[myrank+1]), comm)
 	coarse_condition = true
 	A₀ = nothing
+	new_sizes = Vector{Ti}(undef, commsize)
 	while coarse_condition
-		new_sizes = Vector{Ti}(undef, commsize)
 		if myrank == root
 			P = get_interpolant(A, θ, interpolation_flag)
 			Pᵀ = sparse(P')
+			Aₙ = P * A * Pᵀ
 			new_owner = compute_ownership(Pᵀ, owner, comm)
 			sort_idxₙ = sortperm(new_owner)
 			Pₛ = P[sort_idxₙ, sort_idx]
-			Aₙ = P * A * Pᵀ
+			Pᵀₛ = Pᵀ[sort_idx, sort_idxₙ]
 			Aₙₛ = Aₙ[sort_idxₙ, sort_idxₙ]
 			acc = counter(new_owner)
 			for i ∈ 1:commsize
 				new_sizes[i] = get!(acc, i, zero(Ti))
 			end
-			Pᵀₛ = Pᵀ[sort_idx, sort_idxₙ]
 			Pₗ = scatterv_spm(Tv, Ti, Pₛ, sizes, comm)
-			Aₙₗ = scatterv_spm(Tv, Ti, Aₙₛ, new_sizes, comm)
 			Pᵀₗ = scatterv_spm(Tv, Ti, Pᵀₛ, new_sizes, comm)
+			Aₙₗ = scatterv_spm(Tv, Ti, Aₙₛ, new_sizes, comm)
 		else
 			Pₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
-			Aₙₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
 			Pᵀₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
+			Aₙₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
 		end
 		MPI.Bcast!(new_sizes, comm)
+		permₙ, N_interiorₙ = interior_permutation(Aₙₗ, new_sizes, comm)
 		# send(new_owner)
-		push!(levels, AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, sizes, new_sizes, comm))
+		push!(levels, AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, Mₗ, Mdₗ, sizes, new_sizes, perm, permₙ, N_interior, comm))
 
 		if myrank == root
 			NF = size(A, 1)
@@ -149,6 +158,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			coarse_condition = NC > 200
 			if !coarse_condition
 				A = A[sort_idx, sort_idx]
+				# A = A[perm, perm]
 				A = sparse(A')
 				A = SparseMatrixCSC{Tv, Ti}(size(A, 1), size(A, 2), convert.(Ti, A.colptr), convert.(Ti, A.rowval), A.nzval)
 				A₀ = lu(A)
@@ -157,11 +167,25 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			owner = new_owner
 			sort_idx = sort_idxₙ
 		end
-		Aₗ = Aₙₗ
-		sizes = new_sizes
 		coarse_condition = MPI.Bcast(coarse_condition, root, comm)
+		if coarse_condition
+			if myrank == root
+				Mₙ, Mdₙ = smoother_op(Aₙ, ω)
+				Mₙₛ = Mₙ[sort_idxₙ, sort_idxₙ]
+				Mdₙₛ = Mdₙ[sort_idxₙ]
+				Mₗ = scatterv_spm(Tv, Ti, Mₙₛ, new_sizes, comm)
+				sendbuf = VBuffer(Mdₙₛ, new_sizes)
+			else
+				Mₗ = scatterv_spm(Tv, Ti, nothing, nothing, comm)
+			end
+			Mdₗ = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, new_sizes[myrank+1]), comm)
+			Aₗ = Aₙₗ
+			sizes .= new_sizes
+			N_interior = N_interiorₙ
+			perm = permₙ
+		end
 	end
-	return AMG_data_MPI(levels, A₀)
+	return AMG_data_MPI(levels, A₀, perm)
 	# Should probably use the sorting vector to compute residuals but not sure.
 end
 
@@ -216,6 +240,49 @@ function scatterv_spm(::Type{Tv}, ::Type{Ti}, A::Union{Nothing, SparseMatrixCSC}
 	return SparseMatrixCSC{Tv, Ti}(M, length(colptrs) - 1, colptrs, rowvals, nzvals)
 end
 
+function interior_permutation(M::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, comm::MPI.Comm) where {Tv, Ti}
+	myrank = MPI.Comm_rank(comm)
+
+	# Cleaner index calculation
+	start_idx = myrank > 0 ? sum(@view sizes[1:myrank]) + 1 : 1
+	stop_idx  = start_idx + sizes[myrank+1] - 1
+
+	n = size(M, 2)
+	is_interface = falses(n) # BitVector for fast cache-friendly storage
+
+	# Pass 1: Traverse the sparse matrix ONCE
+	@inbounds for i ∈ 1:n
+		for k ∈ nzrange(M, i)
+			j = M.rowval[k]
+			if j < start_idx || j > stop_idx
+				is_interface[i] = true
+				break
+			end
+		end
+	end
+
+	# Calculate offsets
+	N_interface = count(is_interface)
+	N_interior  = n - N_interface
+
+	perm          = Vector{Ti}(undef, n)
+	ptr_interior  = 1
+	ptr_interface = N_interior + 1
+
+	# Pass 2: Fast traversal over the boolean array
+	@inbounds for i ∈ 1:n
+		if is_interface[i]
+			perm[ptr_interface] = i
+			ptr_interface += 1
+		else
+			perm[ptr_interior] = i
+			ptr_interior += 1
+		end
+	end
+
+	return perm, N_interior
+end
+
 function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
 	b = AMG.levels[l].b
@@ -268,6 +335,10 @@ function coarse_solve!(
 	A₀ = amg.A₀
 	nloc = length(x)
 	counts = MPI.Gather(nloc, comm)
+	bₚ = Vector{Tv}(undef, length(b))
+	for (i, p) ∈ enumerate(amg.perm)
+		bₚ[p] = b[i]
+	end
 
 	if myrank == root
 		bg = Vector{Tv}(undef, sum(counts))
@@ -276,7 +347,7 @@ function coarse_solve!(
 		recvbuf = VBuffer(nothing)
 	end
 
-	MPI.Gatherv!(b, recvbuf, comm)
+	MPI.Gatherv!(bₚ, recvbuf, comm)
 
 	if myrank == root
 		xᵧ = similar(bg)
@@ -285,9 +356,11 @@ function coarse_solve!(
 	else
 		sendbuf = VBuffer(nothing)
 	end
-
-	MPI.Scatterv!(sendbuf, x, comm)
-
+	xₚ = Vector{Tv}(undef, length(x))
+	MPI.Scatterv!(sendbuf, xₚ, comm)
+	for (i, p) ∈ enumerate(amg.perm)
+		x[i] = xₚ[p]
+	end
 	return nothing
 end
 
