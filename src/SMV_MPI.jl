@@ -1,17 +1,17 @@
 function CSR_mul_MPI!(y::Vector{Tv}, x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l::Integer, comm::MPI.Comm) where {Tv, Ti}
-	M_dia = layout.M_local
-	M_off = layout.M_ghost
-	ghosts = layout.ghosts
-	rows = size(M_dia, 2)
+	rows = size(layout.Mₗ, 2)
+	Mₗ = layout.Mₗ
+	Mₒ = layout.Mₒ
+	g = layout.ghosts
 	z = zero(Tv)
 
 	reqs = haloexchange!(x, layout, l, comm)
 
 	for i ∈ 1:rows
 		s = z
-		for k ∈ nzrange(M_dia, i)
-			j = M_dia.rowval[k]
-			v = M_dia.nzval[k]
+		for k ∈ nzrange(Mₗ, i)
+			j = Mₗ.rowval[k]
+			v = Mₗ.nzval[k]
 			s += v * x[j]
 		end
 		y[i] = s
@@ -21,10 +21,10 @@ function CSR_mul_MPI!(y::Vector{Tv}, x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l
 
 	for i ∈ 1:rows
 		s = zero(Tv)
-		for k ∈ nzrange(M_off, i)
-			j = M_off.rowval[k]
-			v = M_off.nzval[k]
-			s += v * ghosts[j]
+		for k ∈ nzrange(Mₒ, i)
+			j = Mₒ.rowval[k]
+			v = Mₒ.nzval[k]
+			s += v * g[j]
 		end
 		y[i] += s
 	end
@@ -32,41 +32,40 @@ function CSR_mul_MPI!(y::Vector{Tv}, x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l
 end
 
 function smooth_MPI!(amg::AMG_data_MPI{Tv, Ti}, l::Integer, n_iter::Integer, comm::MPI.Comm) where {Tv, Ti}
-	lvl    = amg.levels[l]
-	b      = lvl.b
-	x      = lvl.x
-	N_int  = lvl.N_interior
-	layout = lvl.layoutₛ
-	ghosts = layout.ghosts
-	A_diag = layout.M_local
-	A_off  = layout.M_ghost
-	rows   = A_diag.n
-	Md     = lvl.Md
+	level  = amg.levels[l]
+	b      = level.b
+	x      = level.x
+	Md     = level.Md
+	n      = level.N_interior
+	layout = level.layoutₛ
+	g      = layout.ghosts
+	Mₗ   = layout.Mₗ
+	Mₒ   = layout.Mₒ
 
 	for _ ∈ 1:n_iter
 		reqs = haloexchange!(x, layout, l, comm)
-		for i ∈ 1:N_int
+		@inbounds for i ∈ 1:n
 			s = zero(Tv)
-			for k ∈ nzrange(A_diag, i)
-				j = A_diag.rowval[k]
-				v = A_diag.nzval[k]
+			for k ∈ nzrange(Mₗ, i)
+				j = Mₗ.rowval[k]
+				v = Mₗ.nzval[k]
 				s += v * x[j]
 			end
 			x[i] = s + Md[i] * b[i]
 		end
 		haloupdate!(layout, reqs, comm)
-		for i ∈ (N_int+1):size(A_diag, 2)
+		@inbounds for i ∈ (n+1):size(Mₗ, 2)
 			diag = zero(Tv)
 			s = zero(Tv)
-			for k in nzrange(A_diag, i)
-				j = A_diag.rowval[k]
-				v = A_diag.nzval[k]
+			for k in nzrange(Mₗ, i)
+				j = Mₗ.rowval[k]
+				v = Mₗ.nzval[k]
 				s += v * x[j]
 			end
-			for k ∈ nzrange(A_off, i)
-				j = A_off.rowval[k]
-				v = A_off.nzval[k]
-				s += v * ghosts[j]
+			for k ∈ nzrange(Mₒ, i)
+				j = Mₒ.rowval[k]
+				v = Mₒ.nzval[k]
+				s += v * g[j]
 			end
 			x[i] = s + Md[i] * b[i]
 		end
@@ -79,34 +78,32 @@ function haloexchange!(x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l::Integer, com
 	sendbuf = layout.sendbufs
 	recvbuf = layout.recvbufs
 
-	reqs = MPI.MultiRequest(length(recvbuf) + length(sendbuf))
-	rᵢ = 1
+	reqs = MPI.Request[]
 	for (k, v) ∈ recvbuf
-		MPI.Irecv!(v, comm, reqs[rᵢ]; source = k, tag = l)
-		rᵢ += 1
+		req = MPI.Irecv!(v, comm, source = k, tag = l)
+		push!(reqs, req)
 	end
 	for (k, v) ∈ sendmap
 		buf = sendbuf[k]
-		for (i, j) in enumerate(v)
-			buf[i] = x[j]
+		for (i, gⱼ) in enumerate(v)
+			buf[i] = x[gⱼ]
 		end
-		MPI.Isend(buf, comm, reqs[rᵢ]; dest = k, tag = l)
-		rᵢ += 1
+		req = MPI.Isend(buf, comm; dest = k, tag = l)
+		push!(reqs, req)
 	end
 	return reqs
 end
 
-function haloupdate!(layout::DofLayout{Tv, Ti}, reqs::MPI.MultiRequest, comm::MPI.Comm) where {Tv, Ti}
+function haloupdate!(layout::DofLayout{Tv, Ti}, reqs::Vector{MPI.Request}, comm::MPI.Comm) where {Tv, Ti}
 	recvmap = layout.recvmap
 	recvbuf = layout.recvbufs
 	ghosts = layout.ghosts
-	ghosts_idx = layout.ghosts_idx
 
-	MPI.Waitall(reqs)
+	MPI.Waitall!(reqs)
 	for (k, v) in recvmap
 		buf = recvbuf[k]
 		for i in eachindex(v)
-			j = ghosts_idx[v[i]]
+			j = v[i]
 			ghosts[j] = buf[i]
 		end
 	end
