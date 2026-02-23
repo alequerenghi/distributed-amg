@@ -1,0 +1,43 @@
+Setup time: 5.348884295000062sSetup time: 5.348941488000037sSetup time: 5.348874996999939sSetup time: 5.348936221000031sSetup time: 5.3489354260000255s
+Setup time: 5.349056616000098sSetup time: 5.348942675999979sSetup time: 5.349004740000055sSetup time: 5.348954622000065sSetup time: 5.34902626500002sSetup time: 5.348857149999958sSetup time: 5.348886425000046sSetup time: 5.348975965000136sSetup time: 5.349034471000095sSetup time: 5.349027361000026sSetup time: 5.3489013070000055sSetup time: 5.34893609400001s
+
+Setup time: 5.348995468000112sSetup time: 5.348916129999907s
+Setup time: 5.34901997399993sSetup time: 5.348970786999871sSetup time: 5.348963599999934sSetup time: 5.348874052999918sSetup time: 5.348939840000185sSetup time: 5.3488961140001265s
+Setup time: 5.348874625999997sSetup time: 5.348956331999943sSetup time: 5.348950387000059sSetup time: 5.348881834000167sSetup time: 5.348919180999928sSetup time: 5.349050638000108sSetup time: 5.34895771399988s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+BenchmarkTools.Trial: 84 samples with 1 evaluation per sample.
+ Range [90m([39m[36m[1mmin[22m[39m … [35mmax[39m[90m):  [39m[36m[1m3.476 s[22m[39m … [35m  4.266 s[39m  [90m┊[39m GC [90m([39mmin … max[90m): [39m0.00% … 0.00%
+ Time  [90m([39m[34m[1mmedian[22m[39m[90m):     [39m[34m[1m3.604 s              [22m[39m[90m┊[39m GC [90m([39mmedian[90m):    [39m0.00%
+ Time  [90m([39m[32m[1mmean[22m[39m ± [32mσ[39m[90m):   [39m[32m[1m3.607 s[22m[39m ± [32m88.774 ms[39m  [90m┊[39m GC [90m([39mmean ± σ[90m):  [39m0.00% ± 0.00%
+
+  [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m▁[39m [39m [39m▂[39m [39m [34m [39m[39m▁[39m [39m█[39m [39m [39m▁[39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m [39m 
+  [39m▃[39m▁[39m▃[39m▅[39m▁[39m▁[39m▁[39m▃[39m▅[39m▆[39m▁[39m█[39m▆[39m▆[39m█[39m▆[39m▃[39m█[39m▆[39m█[34m▆[39m[39m█[39m█[39m█[39m█[39m▅[39m█[39m█[39m▁[39m▅[39m▃[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▁[39m▃[39m [39m▁
+  3.48 s[90m         Histogram: frequency by time[39m        3.84 s [0m[1m<[22m
+
+ Memory estimate[90m: [39m[33m0 bytes[39m, allocs estimate[90m: [39m[33m0[39m.
+

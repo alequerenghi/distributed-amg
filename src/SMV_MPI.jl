@@ -78,28 +78,29 @@ function haloexchange!(x::Vector{Tv}, layout::DofLayout{Tv, Ti}, l::Integer, com
 	sendbuf = layout.sendbufs
 	recvbuf = layout.recvbufs
 
-	reqs = MPI.Request[]
+	reqs = MPI.MultiRequest(length(recvbuf) + length(sendbuf))
+	iᵣ = 1
 	for (k, v) ∈ recvbuf
-		req = MPI.Irecv!(v, comm, source = k, tag = l)
-		push!(reqs, req)
+		MPI.Irecv!(v, comm, reqs[iᵣ], source = k, tag = l)
+		iᵣ += 1
 	end
 	for (k, v) ∈ sendmap
 		buf = sendbuf[k]
 		for (i, gⱼ) in enumerate(v)
 			buf[i] = x[gⱼ]
 		end
-		req = MPI.Isend(buf, comm; dest = k, tag = l)
-		push!(reqs, req)
+		MPI.Isend(buf, comm, reqs[iᵣ]; dest = k, tag = l)
+		iᵣ += 1
 	end
 	return reqs
 end
 
-function haloupdate!(layout::DofLayout{Tv, Ti}, reqs::Vector{MPI.Request}, comm::MPI.Comm) where {Tv, Ti}
+function haloupdate!(layout::DofLayout{Tv, Ti}, reqs::MPI.MultiRequest, comm::MPI.Comm) where {Tv, Ti}
 	recvmap = layout.recvmap
 	recvbuf = layout.recvbufs
 	ghosts = layout.ghosts
 
-	MPI.Waitall!(reqs)
+	MPI.Waitall(reqs)
 	for (k, v) in recvmap
 		buf = recvbuf[k]
 		for i in eachindex(v)

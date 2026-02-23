@@ -1,60 +1,100 @@
 include("AMG.jl")
-include("main_serial.jl")
-include("main_MPI.jl")
 
-function main(; N_points = 100, N_AMG_iter = 22, ω = 1.0, θ = 0.2, n_smooth = 1)
+function main(N)
 	MPI.Init()
+	HYPRE.Init()
+	comm = MPI.COMM_WORLD
+	myid = MPI.Comm_rank(comm)
+	num_procs = MPI.Comm_size(comm)
 
-	comm      = MPI.COMM_WORLD
-	comm_rank = MPI.Comm_rank(comm)
-	root      = 0
+	# 2D Grid dimensions: N x N
+	total_rows = N * N
 
-	if comm_rank == root
-		A   = Laplace_1D(N_points)
-		amg = AMG_initialize(A, θ, ω; interpolation_flag = 2)
+	# 1D row-based domain decomposition
+	local_rows = div(total_rows, num_procs)
+	ilower = myid * local_rows + 1
+	iupper = (myid == num_procs - 1) ? total_rows : ilower + local_rows - 1
 
-		amg.levels[1].b .= A' * ones(size(A, 1))
-		amg.levels[1].x .= 0
-		bserial = @benchmark iterations($amg, $n_smooth, $N_AMG_iter) samples = 100 seconds = 100 evals = 1
-		println("\nSerial version")
-		show(stdout, MIME("text/plain"), bserial)
-		println('\n')
-		amg = setup_MPI(A, comm; θ, ω, interpolation_flag = 2)
-	else
-		amg = setup_MPI(nothing, comm)
+	# 1. Initialize Distributed Matrix and Vectors
+	A = HYPREMatrix(comm, ilower, iupper)
+	b = HYPREVector(comm, ilower, iupper)
+
+	A_assembler = HYPRE.start_assemble!(A)
+	b_assembler = HYPRE.start_assemble!(b)
+
+	# 2. Assemble the 5-Point Stencil
+	for i in ilower:iupper
+		idx = i - 1
+		grid_y = div(idx, N)
+		grid_x = idx % N
+
+		cols = Int[]
+		vals = Float64[]
+
+		# Center diagonal
+		push!(cols, i)
+		push!(vals, 4.0)
+
+		# Left neighbor
+		if grid_x > 0
+			push!(cols, i - 1)
+			push!(vals, -1.0)
+		end
+
+		# Right neighbor
+		if grid_x < N - 1
+			push!(cols, i + 1)
+			push!(vals, -1.0)
+		end
+
+		# Bottom neighbor
+		if grid_y > 0
+			push!(cols, i - N)
+			push!(vals, -1.0)
+		end
+
+		# Top neighbor
+		if grid_y < N - 1
+			push!(cols, i + N)
+			push!(vals, -1.0)
+		end
+
+		# HYPRE.jl expects a 1xM matrix for values
+		HYPRE.assemble!(A_assembler, [i], cols, reshape(vals, 1, length(vals)))
+
+		# Right-hand side (forcing function f = 1.0)
+		HYPRE.assemble!(b_assembler, [i], [1.0])
 	end
-	lvl = amg.levels[1]
-	CSR_mul_MPI!(lvl.b, randn(length(lvl.b)), lvl.layout, 1, comm)
-	lvl.x .= 0
 
-	bmpi = @benchmark iterations_MPI!($amg, $n_smooth, $comm, $N_AMG_iter) samples = 100 seconds = 100 evals = 1 teardown = (MPI.Barrier($comm))
+	HYPRE.finish_assemble!(A_assembler)
+	HYPRE.finish_assemble!(b_assembler)
 
-	if 0 == comm_rank
-		println("\n\nMPI version")
-		show(stdout, MIME("text/plain"), bmpi)
+	# 3. Configure BoomerAMG
+	solver = HYPRE.BoomerAMG(;
+		PrintLevel = 0,        # Print summary of the solve
+		MaxIter = 22,         # Maximum V-cycles
+		Tol = 0.0,            # Convergence tolerance
+		CoarsenType = 10,      # HMIS coarsening (highly efficient for 2D/3D Poisson)
+		RelaxType = 6,         # Symmetric Gauss-Seidel smoother
+		NumSweeps = 1,          # Sweeps per level
+	)
+
+	# 4. Solve the system
+	# HYPRE.solve automatically creates and manages the solution vector 'x'
+	x = zero(b)
+	t0 = MPI.Wtime()
+	HYPRE.HYPRE_BoomerAMGSetup(solver, A, b, x)
+	t1 = MPI.Wtime()
+	println("Setup time: $(t1-t0)s")
+	b = @benchmark HYPRE.HYPRE_BoomerAMGSolve($solver, $A, $b, $x) samples=100 evals=1 seconds=300
+
+	if myid == 0
+		show(IOContext(stdout, :color => true), "text/plain", b)
 		println("\n")
 	end
 
-	MPI.Barrier(comm)
-	MPI.Finalize()
 end
 
-# function benchmark_mpi(f, comm; reps = 10)
-# 	comm_rank = MPI.Comm_rank(comm)
-# 	times = Float64[]
-# 	for _ ∈ 1:reps
-# 		MPI.Barrier(comm)
-# 		t0 = Base.time()
-# 		f()
-# 		tot_time = Base.time() - t0
-# 		push!(times, tot_time)
-# 	end
-# 	if 0 == comm_rank
-# 		println("Benchmark Trial: $reps samples.")
-# 		println("Mean: $(mean(times))ms ± $(std(times))ms")
-# 	end
-# 	return nothing
-# end
-
-
-main(N_points = parse(Int, ARGS[1]))
+if abspath(PROGRAM_FILE) == @__FILE__
+	main(parse(Int, ARGS[1]))
+end

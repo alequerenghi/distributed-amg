@@ -185,21 +185,24 @@ function AMG_level_MPI(
 end
 
 struct AMG_data_MPI{Tv, Ti}
-	n_levels::Int
+	n_levels::Integer
 	levels::Vector{AMG_level_MPI{Tv, Ti}}
 	A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}
+	x::Union{Nothing, Vector{Tv}}
+	b::Union{Nothing, Vector{Tv}}
 	perm::Vector{Ti}
-	function AMG_data_MPI{Tv, Ti}(
-		levels::Vector{AMG_level_MPI{Tv, Ti}},
-		A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing},
-		perm::Vector{Ti},
-	) where {Tv, Ti}
-		n_levels = length(levels)
-		return new(n_levels, levels, A₀, perm)
-	end
 end
-AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}, perm::Vector{Ti}) where {Tv, Ti} =
-	AMG_data_MPI{Tv, Ti}(levels, A₀, perm)
+function AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing}, perm::Vector{Ti}) where {Tv, Ti}
+	if isnothing(A₀)
+		x = nothing
+		b = nothing
+	else
+		x = Vector{Tv}(undef, size(A₀, 2))
+		b = similar(x)
+	end
+	return AMG_data_MPI{Tv, Ti}(length(levels), levels, A₀, x, b, perm)
+end
+
 
 function AMG_size(AMG)
 	s = Base.summarysize(AMG.A₀)

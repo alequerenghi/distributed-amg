@@ -1,0 +1,19 @@
+Level  1, F/C = 25000000/6250000 (4.0)
+Level  2, F/C = 6250000/1562500 (4.0)
+Level  3, F/C = 1562500/371218 (4.2)
+Level  4, F/C =  371218/75447 (4.9)
+Level  5, F/C =   75447/17446 (4.3)
+Level  6, F/C =   17446/3621 (4.8)
+Level  7, F/C =    3621/764 (4.7)
+Level  8, F/C =     764/147 (5.2)
+BenchmarkTools.Trial: 9 samples with 1 evaluation per sample.
+ Range (min … max):  59.991 s …   60.538 s  ┊ GC (min … max): 0.03% … 0.03%
+ Time  (median):     60.225 s               ┊ GC (median):    0.03%
+ Time  (mean ± σ):   60.232 s ± 156.148 ms  ┊ GC (mean ± σ):  0.03% ± 0.01%
+
+  ▁      ▁               ▁ █▁ ▁         ▁                   ▁  
+  █▁▁▁▁▁▁█▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█▁██▁█▁▁▁▁▁▁▁▁▁█▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁█ ▁
+  60 s            Histogram: frequency by time         60.5 s <
+
+ Memory estimate: 5.46 GiB, allocs estimate: 528.
+

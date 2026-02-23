@@ -59,7 +59,7 @@ function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag =
 	return AMG_data(levels, A₀)
 end
 
-function get_interpolant(Al::SparseMatrixCSC{Tv, Ti}, θ, interpolation_flag::Integer) where {Tv, Ti}
+function get_interpolant(Al::SparseMatrixCSC{Tv, Ti}, θ, interpolation_flag) where {Tv, Ti}
 	node_status = CF_splitting(Al, θ)
 	if interpolation_flag == 1
 		Pl = direct_interpolation_from_CF(Al, node_status, θ)
@@ -101,6 +101,8 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 		ω = convert(Tv, abs(ω))
 		owner = Metis.partition(Metis.graph(A), commsize)
 		sort_idx = sortperm(owner)
+		sort_idxₑ = sort_idx
+		owner = owner[sort_idx]
 		A = A[sort_idx, sort_idx]
 		acc = counter(owner)
 		for i ∈ 1:commsize
@@ -117,6 +119,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 	end
 	MPI.Bcast!(sizes, comm)
 	perm, Nₒ = interior_permutation(Aₗ, sizes, comm)
+	permₑ = perm
 	Mdₗ = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, sizes[myrank+1]), comm)
 	coarse_condition = true
 	A₀ = nothing
@@ -128,6 +131,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			Aₙ = P * A * Pᵀ
 			ownerₙ = Metis.partition(Metis.graph(Aₙ + Aₙ'), commsize) #compute_ownership(Pᵀ, owner, comm)
 			sort_idxₙ = sortperm(ownerₙ)
+			ownerₙ = ownerₙ[sort_idxₙ]
 			P = P[sort_idxₙ, :]
 			Pᵀ = Pᵀ[:, sort_idxₙ]
 			Aₙ = Aₙ[sort_idxₙ, sort_idxₙ]
@@ -152,18 +156,24 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			NC = size(Aₙ, 1)
 			@printf("Level %2d, F/C = %7d/%d (%.1f)\n", length(levels), NF, NC, NF / NC)
 			coarse_condition = NC > 200
-			if !coarse_condition
+		end
+		coarse_condition = MPI.Bcast(coarse_condition, root, comm)
+		if !coarse_condition
+			if myrank == root
+				perm_g = MPI.Gatherv!(perm, VBuffer(Vector{Ti}(undef, size(A, 2)), sizes), comm)
+				A = A[perm_g, perm_g]
 				A = sparse(A')
 				A = SparseMatrixCSC{Tv, Ti}(size(A, 1), size(A, 2), convert.(Ti, A.colptr), convert.(Ti, A.rowval), A.nzval)
 				A₀ = lu(A)
+			else
+				perm .+= sum(sizes[1:(myrank)])
+				MPI.Gatherv!(perm, nothing, comm)
 			end
-			A = Aₙ
-			owner = ownerₙ
-			sort_idx = sort_idxₙ
-		end
-		coarse_condition = MPI.Bcast(coarse_condition, root, comm)
-		if coarse_condition
+		else
 			if myrank == root
+				A = Aₙ
+				owner = ownerₙ
+				sort_idx = sort_idxₙ
 				Mₙ, Mdₙ = smoother_op(Aₙ, ω)
 				Mₗ = scatterv_spm(Tv, Ti, Mₙ, sizesₙ, comm)
 				sendbuf = VBuffer(Mdₙ, sizesₙ)
@@ -177,7 +187,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			perm = permₙ
 		end
 	end
-	return AMG_data_MPI(levels, A₀, perm)
+	return myrank == root ? (AMG_data_MPI(levels, A₀, permₑ), sort_idxₑ) : AMG_data_MPI(levels, A₀, permₑ)
 	# Should probably use the sorting vector to compute residuals but not sure.
 end
 
@@ -186,7 +196,7 @@ function scatterv_spm(::Type{Tv}, ::Type{Ti}, A::Union{Nothing, SparseMatrixCSC}
 	myrank   = MPI.Comm_rank(comm)
 	root     = 0
 
-	M = (myrank == root) ? Ti(A.m) : 0
+	M = (myrank == root) ? Ti(A.m) : zero(Ti)
 	M = MPI.Bcast(M, root, comm)
 
 	ncols = MPI.Scatter(sizes, Ti, comm)
@@ -257,8 +267,37 @@ function interior_permutation(M::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, com
 			iₗ += 1
 		end
 	end
-	return perm, N_interior
+	return perm, convert(Ti, N_interior)
 end
+
+function inject_solution!(amg::AMG_data_MPI{Tv, Ti}, b::Union{Vector{Tv}, Nothing}, comm::MPI.Comm) where {Tv, Ti}
+	myrank = MPI.Comm_rank(comm)
+
+	sizes = MPI.Gather(length(amg.levels[1].b), comm)
+	b_loc = Vector{Tv}(undef, length(amg.levels[1].b))
+	if myrank == 0
+		MPI.Scatterv!(VBuffer(b, sizes), b_loc, comm)
+	else
+		MPI.Scatterv!(nothing, b_loc, comm)
+	end
+	amg.levels[1].b .= b_loc[amg.perm]
+	return nothing
+end
+
+function export_solution!(amg::AMG_data_MPI{Tv, Ti}, x::Union{Vector{Tv}, Nothing}, comm) where {Tv, Ti}
+
+	myrank = MPI.Comm_rank(comm)
+	sizes = MPI.Gather(length(amg.levels[1].x), comm)
+	inv_perm = invperm(amg.perm)
+	xₑ = amg.levels[1].x[inv_perm]
+	if 0 == myrank
+		MPI.Gatherv!(xₑ, VBuffer(x, sizes), comm)
+	else
+		MPI.Gatherv!(xₑ, nothing, comm)
+	end
+	return nothing
+end
+
 
 function AMG!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	x = AMG.levels[l].x
@@ -309,27 +348,16 @@ function coarse_solve!(
 	root   = 0
 	x      = amg.levels[l].x
 	b      = amg.levels[l].b
-	nloc   = length(x)
-	bₚ   = Vector{Tv}(undef, length(b))
-	for (i, p) ∈ enumerate(amg.perm)
-		@inbounds bₚ[p] = b[i]
-	end
-	counts = MPI.Gather(nloc, comm)
+	counts = MPI.Gather(length(x), comm)
 	if myrank == root
-		recvbuf = VBuffer(Vector{Tv}(undef, sum(counts)), counts)
-		bg = MPI.Gatherv!(bₚ, recvbuf, comm)
-		xᵧ = similar(bg)
-		ldiv!(xᵧ, amg.A₀, bg)
-		sendbuf = VBuffer(xᵧ, counts)
+		MPI.Gatherv!(b, VBuffer(amg.b, counts), comm)
+		ldiv!(amg.x, amg.A₀, amg.b)
+		sendbuf = VBuffer(amg.x, counts)
 	else
-		MPI.Gatherv!(bₚ, nothing, comm)
+		MPI.Gatherv!(b, nothing, comm)
 		sendbuf = VBuffer(nothing)
 	end
-	xₚ = Vector{Tv}(undef, length(x))
-	MPI.Scatterv!(sendbuf, xₚ, comm)
-	for (i, p) ∈ enumerate(amg.perm)
-		@inbounds x[i] = xₚ[p]
-	end
+	MPI.Scatterv!(sendbuf, x, comm)
 	return nothing
 end
 
