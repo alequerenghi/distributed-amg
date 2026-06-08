@@ -225,3 +225,154 @@ author = {Van Emden Henson and Ulrike Meier Yang},
 keywords = {Algebraic multigrid, Parallel computing},
 abstract = {Driven by the need to solve linear systems arising from problems posed on extremely large, unstructured grids, there has been a recent resurgence of interest in algebraic multigrid (AMG). AMG is attractive in that it holds out the possibility of multigrid-like performance on unstructured grids. The sheer size of many modern physics and simulation problems has led to the development of massively parallel computers, and has sparked much research into developing algorithms for them. Parallelizing AMG is a difficult task, however. While much of the AMG method parallelizes readily, the process of coarse-grid selection, in particular, is fundamentally sequential in nature. We have previously introduced a parallel algorithm [A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones, in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] for the selection of coarse-grid points, based on modifications of certain parallel independent set algorithms and the application of heuristics designed to insure the quality of the coarse grids, and shown results from a prototype serial version of the algorithm. In this paper we describe an implementation of a parallel AMG code, using the algorithm of A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones [in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] as well as other approaches to parallelizing the coarse-grid selection. We consider three basic coarsening schemes and certain modifications to the basic schemes, designed to address specific performance issues. We present numerical results for a broad range of problem sizes and descriptions, and draw conclusions regarding the efficacy of the method. Finally, we indicate the current directions of the research.}
 }
+
+@article{ngc3d,
+author = {Zamolo, Riccardo and Nobile, Enrico},
+year = {2021},
+month = {11},
+pages = {012020},
+title = {Node generation in complex 3D domains for heat conduction problems solved by RBF-FD meshless method},
+volume = {2116},
+journal = {Journal of Physics: Conference Series},
+doi = {10.1088/1742-6596/2116/1/012020}
+}
+
+% This article is the definitive citation for Julia.
+@article{julia,
+    title={Julia: A fresh approach to numerical computing},
+    author={Bezanson, Jeff and Edelman, Alan and Karpinski, Stefan and Shah, Viral B},
+    journal={SIAM {R}eview},
+    volume={59},
+    number={1},
+    pages={65--98},
+    year={2017},
+    publisher={SIAM},
+    doi={10.1137/141000671},
+    url={https://epubs.siam.org/doi/10.1137/141000671}
+}
+
+@inproceedings{mpijl,
+	title={{MPI}.jl: {Julia} bindings for the {M}essage {P}assing {I}nterface},
+	author={Byrn, Simon and Wilcox, Lucas C and Churavy, Valentin},
+	booktitle={Proceedings of the JuliaCon Conference},
+	volume={1},
+	pages={68},
+	year={2021},
+	doi={10.21105/jcon.00068},
+	note={\url{https://github.com/JuliaParallel/MPI.jl}}
+}
+
+@article{infiniband,
+	title={Infiniband: The "de facto" future standard for systems and local area
+				networks or just a scalable replacement for PCI buses?},
+	volume={6},
+	DOI={10.1023/a:1022892120654},
+	number={2},
+	journal={Cluster Computing},
+	author={Pinkston, Timothy Mark and Benner, Alan F. and Krause, Michael and Robinson, Irv M. and Sterling, Thomas},
+	year={2003},
+	month={Apr},
+	pages={95-104}
+}
+
+@article{docker-compose,
+	author = {Merkel, Dirk},
+	title = {Docker: lightweight Linux containers for consistent development and deployment},
+	year = {2014},
+	issue_date = {March 2014},
+	publisher = {Belltown Media},
+	address = {Houston, TX},
+	volume = {2014},
+	number = {239},
+	issn = {1075-3583},
+	abstract = {Docker promises the ability to package applications and their
+						 dependencies into lightweight containers that move easily between
+						 different distros, start up quickly and are isolated from each
+						 other.},
+	journal = {Linux J.},
+	month = mar,
+	articleno = {2}
+}
+
+@article{metis,
+	author = {Karypis, George and Kumar, Vipin},
+	year = {1995},
+	month = {01},
+	pages = {},
+	title = {METIS -- Unstructured Graph Partitioning and Sparse Matrix Ordering System, Version 2.0}
+}
+
+@ARTICLE{benchjl,
+  author =	 {{Chen}, Jiahao and {Revels}, Jarrett},
+  title =	 "{Robust benchmarking in noisy environments}",
+  journal =	 {arXiv e-prints},
+  keywords =	 {Computer Science - Performance, 68N30, B.8.1, D.2.5},
+  year =	 2016,
+  month =	 "Aug",
+  eid =		 {arXiv:1608.04295},
+  archivePrefix ={arXiv},
+  eprint =	 {1608.04295},
+  primaryClass = {cs.PF},
+  adsurl =	 {https://ui.adsabs.harvard.edu/abs/2016arXiv160804295C},
+  adsnote =	 {Provided by the SAO/NASA Astrophysics Data System}
+}
+
+@online{hyprejl,
+	url={https://github.com/fredrikekre/HYPRE.jl}
+}
+
+@online{hypre,
+	type={software},
+	title={"hypre: High performance preconditioners"},
+	author={},
+	url={https://github.com/hypre-space/hypre},
+	abstract={hypre is a library of high performance preconditioners and solvers featuring
+		multigrid methods for the solution of large, sparse linear systems of
+		equations on massively parallel computers.}
+}
+
+@article{boomeramg,
+	title = {BoomerAMG: A parallel algebraic multigrid solver and preconditioner},
+	journal = {Applied Numerical Mathematics},
+	volume = {41},
+	number = {1},
+	pages = {155-177},
+	year = {2002},
+	note = {Developments and Trends in Iterative Methods for Large Systems of Equations - in memorium Rudiger Weiss},
+	issn = {0168-9274},
+	doi = {https://doi.org/10.1016/S0168-9274(01)00115-5},
+	url = {https://www.sciencedirect.com/science/article/pii/S0168927401001155},
+	author = {Van Emden Henson and Ulrike Meier Yang},
+	keywords = {Algebraic multigrid, Parallel computing},
+	abstract = {Driven by the need to solve linear systems arising from problems posed on extremely large, unstructured grids, there has been a recent resurgence of interest in algebraic multigrid (AMG). AMG is attractive in that it holds out the possibility of multigrid-like performance on unstructured grids. The sheer size of many modern physics and simulation problems has led to the development of massively parallel computers, and has sparked much research into developing algorithms for them. Parallelizing AMG is a difficult task, however. While much of the AMG method parallelizes readily, the process of coarse-grid selection, in particular, is fundamentally sequential in nature. We have previously introduced a parallel algorithm [A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones, in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] for the selection of coarse-grid points, based on modifications of certain parallel independent set algorithms and the application of heuristics designed to insure the quality of the coarse grids, and shown results from a prototype serial version of the algorithm. In this paper we describe an implementation of a parallel AMG code, using the algorithm of A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones [in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] as well as other approaches to parallelizing the coarse-grid selection. We consider three basic coarsening schemes and certain modifications to the basic schemes, designed to address specific performance issues. We present numerical results for a broad range of problem sizes and descriptions, and draw conclusions regarding the efficacy of the method. Finally, we indicate the current directions of the research.}
+}
+
+
+@article{paramg,
+	author = {Haase, Gundolf and Kuhn, Michael and Reitzinger, Stefan},
+	title = {Parallel Algebraic Multigrid Methods on Distributed Memory Computers},
+	journal = {SIAM Journal on Scientific Computing},
+	volume = {24},
+	number = {2},
+	pages = {410-427},
+	year = {2002},
+	doi = {10.1137/S1064827501386237},
+
+	URL = { 
+			
+					https://doi.org/10.1137/S1064827501386237
+			
+			
+
+	},
+	eprint = { 
+			
+					https://doi.org/10.1137/S1064827501386237
+			
+			
+
+	}
+	,
+			abstract = { Algebraic multigrid methods are well suited as preconditioners for iterative solvers. We consider linear systems of equations which are sparse and symmetric positive definite and which stem from a finite element discretization of a second order self-adjoint elliptic partial differential equation or a system of them. Since preconditioners based on algebraic multigrid are very efficient, additional speedup can only be achieved by parallelization. In this paper, we propose a general parallel algebraic multigrid algorithm for finite element discretizations based on domain decomposition ideas which is well suited for distributed memory computers. This paper pays special attention to the coarsening strategy which has to be adapted in the parallel case. Moreover, a general framework of data distribution gives rise to a construction scheme for the prolongation operators.Results of numerical studies on parallel computers with distributed memory are presented which show the high efficiency of the approach. }
+}
+
