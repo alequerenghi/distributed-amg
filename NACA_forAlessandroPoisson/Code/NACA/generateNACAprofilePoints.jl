@@ -76,6 +76,6 @@ header = "polyline=false"
 CSV.write(txtFilename, df, delim = ' ', writeheader = false)
 content = read(txtFilename, String)
 open(txtFilename, "w") do io
-    println(io, header)
+#    println(io, header)
     write(io, content)
 end

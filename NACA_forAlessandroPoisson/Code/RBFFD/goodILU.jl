@@ -5,12 +5,12 @@ function goodILUstep(A, targetRatio, tau)
     ratio = getILURatio(A, iluA)
     tauMultiplier = ratio / targetRatio
     relativeDifference = abs( (ratio - targetRatio) / targetRatio )
-    @printf("  tau = %.2f, ratio = %.2f\n", tau, ratio)
+#    @printf("  tau = %.2f, ratio = %.2f\n", tau, ratio)
     return iluA, ratio, tauMultiplier, relativeDifference
 end
 
 function getGoodILU(A, targetRatio, tau)
-    print("ILU: ")
+#    print("ILU: ")
     relativeTolerance = 0.3
     iluA, ratio, tauMultiplier, relativeDifference = goodILUstep(A, targetRatio, tau)
     while relativeDifference > relativeTolerance

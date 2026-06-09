@@ -13,8 +13,8 @@ end
 function print_nthreads()
     nt = nthreads()
     if nt == 1
-        print("1 thread")
+#        print("1 thread")
     else
-        print("$(nt) threads")
+#        print("$(nt) threads")
     end
 end

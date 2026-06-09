@@ -4,7 +4,7 @@ using JLD
 
 function progressBar(doneWork, totalWork)
     if doneWork % floor( totalWork / 10 ) == 0
-        print("=")
+#        print("=")
     end
 end
 
@@ -26,13 +26,13 @@ end
 
 #=
 function write_array(A::AbstractArray{TA}, file_name::String) where TA <: Integer
-    A = [ @sprintf("%d", A[i]) for i in CartesianIndices(A) ]
+#    A = [ @sprintf("%d", A[i]) for i in CartesianIndices(A) ]
     open(file_name, "w") do io
         writedlm(io, A, " ")
     end
 end
 function write_array(A::AbstractArray{TA}, file_name::String) where TA <: AbstractFloat
-    A = [  @sprintf("%+.12E", A[i]) for i in CartesianIndices(A) ]
+#    A = [  @sprintf("%+.12E", A[i]) for i in CartesianIndices(A) ]
     open(file_name, "w") do io
         writedlm(io, A, " ")
     end

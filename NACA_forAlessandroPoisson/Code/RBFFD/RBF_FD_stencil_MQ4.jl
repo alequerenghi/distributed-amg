@@ -332,7 +332,7 @@ function RBF_FD_stencil!(x, y, radius,
 end
 
 function RBFFD(RBF_parameters::RBFFDparameters, node_data::NodeData, boundary_data::BoundaryData)
-    print("RBF-FD stencils: ")
+#    print("RBF-FD stencils: ")
 
     N_threads  = nthreads()
     N_unknowns = node_data.N_internal_nodes
@@ -405,12 +405,12 @@ function RBFFD(RBF_parameters::RBFFDparameters, node_data::NodeData, boundary_da
     end
 
     GC.gc()
-    println("> done.")
+#    println("> done.")
     return differentialOperators
 end
 
 function RBFFDinterpolation!(outputValuesOnQuerylocations::Vector, RBF_parameters::RBFFDparameters, node_data::NodeData, boundary_data::BoundaryData, valuesOnInternalNodes::Vector, queryLocations::Matrix)
-    print("RBF-FD interpolation: ")
+#    print("RBF-FD interpolation: ")
 
     N_threads = nthreads()
     N_RBF_FD_centers = size(queryLocations, 1)
@@ -453,7 +453,7 @@ function RBFFDinterpolation!(outputValuesOnQuerylocations::Vector, RBF_parameter
     end
 
     GC.gc()
-    println("> done.")
+#    println("> done.")
     return nothing
 end
 
@@ -589,7 +589,7 @@ function RBF_FD_interpolation_derivatives(RBF_parameters::RBFFDparameters, node_
         end
     end
 
-    #@printf("done\n")
+#    #@printf("done\n")
     return outputValues, outputValues_gx, outputValues_gy
 end
 

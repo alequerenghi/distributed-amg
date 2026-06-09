@@ -29,7 +29,7 @@ function updateFixedNodes!(isMovable::BitVector, xyMatrix::Matrix, spacePartitio
 end
 
 function getNodesAfterRefinement!(xyMatrix, spacingObject, geometryParameters, refinementParameters)
-    print("Refinement: ")
+#    print("Refinement: ")
 
     numberOfNodes  = size(xyMatrix, 1)
     spacePartition = SpacePartition(xyMatrix)
@@ -117,7 +117,7 @@ function getNodesAfterRefinement!(xyMatrix, spacingObject, geometryParameters, r
     nodeData = NodeData(xyMatrix, spacingOnAllNodes, isBoundary, boundaryNodeId, boundary_dictionary, boundaryNormals, spacePartition)
     updateDistanceToClosestWall!(nodeData, geometryParameters)
 
-    println("> done.")
+#    println("> done.")
     return nodeData
 end
 

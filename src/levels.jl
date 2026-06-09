@@ -129,7 +129,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			P = get_interpolant(A, θ, interpolation_flag)
 			Pᵀ = sparse(P')
 			Aₙ = P * A * Pᵀ
-			ownerₙ = compute_ownership(Pᵀ, owner, comm) #Metis.partition(Metis.graph(Aₙ + Aₙ'), commsize) #
+			ownerₙ = compute_ownership(Pᵀ, owner, comm) #Metis.partition(Metis.graph(Aₙ, check_hermitian=false), commsize) #
 			sort_idxₙ = sortperm(ownerₙ)
 			ownerₙ = ownerₙ[sort_idxₙ]
 			P = P[sort_idxₙ, :]
