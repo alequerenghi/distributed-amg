@@ -7,6 +7,28 @@ using Statistics
 using Printf
 include("../src/poisson_2D_matrices.jl")
 
+# Helper function to cleanly assemble the local HYPRE matrix from raw arrays
+function assemble_local_hypre!(A_assembler, b_assembler, ilower, iupper, colptr, rowval, nzval, b_vals)
+    for (i, row) in enumerate(ilower:iupper)
+        start_idx = colptr[i]
+        end_idx = colptr[i+1] - 1
+        
+        if start_idx <= end_idx
+            cols = rowval[start_idx:end_idx]
+            
+            # 1. Cast to Float64 to prevent the InexactError
+            vals = Float64.(nzval[start_idx:end_idx])
+            
+            # 2. Reshape to Matrix and wrap row in a Vector to prevent the MethodError
+            vals_mat = reshape(vals, 1, length(vals))
+            HYPRE.assemble!(A_assembler, [row], cols, vals_mat)
+        end
+        
+        # 3. Both arguments must be Vectors for the RHS as well
+        HYPRE.assemble!(b_assembler, [row], [Float64(b_vals[i])])
+    end
+end
+
 function main(matrix_filename::String)
     # 1. Initialize MPI and the HYPRE runtime
     MPI.Init()
@@ -16,19 +38,20 @@ function main(matrix_filename::String)
     myrank = MPI.Comm_rank(comm)
     nranks = MPI.Comm_size(comm)
 
-    # 2. Load the exact same serialized matrix
-    # To avoid complex master-worker I/O logic, every rank reads the file
-    # and slices out its respective global row segment.
-
-    if endswith(matrix_filename, ".bin")
-        A_global = deserialize(matrix_filename)
-        A_global = sparse(-A_global)
-    else
-        A_global = Laplace_2D_9P(parse(Int, matrix_filename))
+    # 2. Master Rank reads the matrix to prevent OOM
+    N = 0
+    if myrank == 0
+        if endswith(matrix_filename, ".bin")
+            A_global = deserialize(matrix_filename)
+            A_global = sparse(-A_global)
+        else
+            A_global = Laplace_2D_9P(parse(Int, matrix_filename))
+        end
+        N = size(A_global, 1)
     end
-    size_A    = size(A_global, 1)
-    b_global = A_global * randn(size(A_global, 2))
-    N = size(A_global, 1)
+    
+    # Broadcast the global size to all workers
+    N = MPI.bcast(N, 0, comm)
 
     # 3. Calculate uniform global row boundaries for this rank (1-indexed)
     rows_per_rank = div(N, nranks)
@@ -41,88 +64,108 @@ function main(matrix_filename::String)
         ilower = myrank * rows_per_rank + rem_rows + 1
         iupper = ilower + rows_per_rank - 1
     end
+    local_nrows = iupper - ilower + 1
 
     # 4. Initialize parallel HYPRE IJ objects
     A_hypre = HYPREMatrix(comm, ilower, iupper)
     b_hypre = HYPREVector(comm, ilower, iupper)
-    # x_hypre = HYPREVector(comm, ilower, iupper)
-
-    # 5. Efficient Parallel Assembly
-    # SparseMatrixCSC is column-compressed. Iterating over rows is slow.
-    # Transposing first makes row-access lightning fast through the columns of At.
-    At = sparse(A_global')
 
     A_assembler = HYPRE.start_assemble!(A_hypre)
     b_assembler = HYPRE.start_assemble!(b_hypre)
 
-    for row in ilower:iupper
-        nz_idx = nzrange(At, row)
-        cols = At.rowval[nz_idx]
-        vals = At.nzval[nz_idx]
+    # 5. Master-Worker Data Distribution
+    if myrank == 0
+        # Transpose on Rank 0 for fast row slicing
+        At_global = sparse(A_global')
         
-        # HYPRE.assemble! requires a Matrix wrapper for row values
-        vals_mat = reshape(vals, 1, length(vals))
-        HYPRE.assemble!(A_assembler, [row], cols, vals_mat)
+        # Free the original global matrix to save RAM
+        A_global = nothing 
+        GC.gc()
         
-        # Setup a random Right-Hand Side (avoids denormalized floating-point slows)
-        HYPRE.assemble!(b_assembler, [row], [b_global[row]])
+        # Distribute slices to all ranks
+        for p in 0:(nranks-1)
+            # Calculate boundaries for target rank p
+            p_ilower = p < rem_rows ? p * (rows_per_rank + 1) + 1 : p * rows_per_rank + rem_rows + 1
+            p_iupper = p < rem_rows ? p_ilower + rows_per_rank : p_ilower + rows_per_rank - 1
+            
+            ptr_start = At_global.colptr[p_ilower]
+            ptr_end   = At_global.colptr[p_iupper + 1] - 1
+            
+            # Extract the raw CSC arrays for this specific chunk
+            local_colptr = Vector{Int64}(At_global.colptr[p_ilower : p_iupper + 1] .- (ptr_start - 1))
+            local_rowval = Vector{Int64}(At_global.rowval[ptr_start : ptr_end])
+            local_nzval  = Vector{Float64}(At_global.nzval[ptr_start : ptr_end])
+            local_b      = randn(Float64, length(local_colptr) - 1)
+            
+            if p == 0
+                # Rank 0 processes its own chunk directly
+                assemble_local_hypre!(A_assembler, b_assembler, p_ilower, p_iupper, local_colptr, local_rowval, local_nzval, local_b)
+            else
+                # Send to worker rank
+                MPI.Send(length(local_rowval), comm; dest=p, tag=1) # Send array length first
+                MPI.Send(local_colptr, comm; dest=p, tag=2)
+                MPI.Send(local_rowval, comm; dest=p, tag=3)
+                MPI.Send(local_nzval, comm; dest=p, tag=4)
+                MPI.Send(local_b, comm; dest=p, tag=5)
+            end
+        end
+        
+        # Clear the transposed matrix from Rank 0's memory
+        At_global = nothing
+        GC.gc()
+    else
+        # Worker Ranks wait to receive their slices from Rank 0
+        nnz = MPI.Recv(Int64, comm; source=0, tag=1)
+        
+        local_colptr = Vector{Int64}(undef, local_nrows + 1)
+        local_rowval = Vector{Int64}(undef, nnz)
+        local_nzval  = Vector{Float64}(undef, nnz)
+        local_b      = Vector{Float64}(undef, local_nrows)
+        
+        MPI.Recv!(local_colptr, comm; source=0, tag=2)
+        MPI.Recv!(local_rowval, comm; source=0, tag=3)
+        MPI.Recv!(local_nzval, comm; source=0, tag=4)
+        MPI.Recv!(local_b, comm; source=0, tag=5)
+        
+        # Assemble received data into HYPRE
+        assemble_local_hypre!(A_assembler, b_assembler, ilower, iupper, local_colptr, local_rowval, local_nzval, local_b)
     end
 
     # Finalize the parallel data structures and sync across network interfaces
     HYPRE.finish_assemble!(A_assembler)
     HYPRE.finish_assemble!(b_assembler)
 
-    # 6. Configure BoomerAMG to match your exact experiment constraints
-    # By setting MaxIter = 1, we force it to run exactly 1 V-cycle per call
-        amg_solver = HYPRE.BoomerAMG(;
+    # 6. Configure BoomerAMG 
+    amg_solver = HYPRE.BoomerAMG(;
         Tol = 0,
-        MaxIter = 1,       # CRITICAL: Forces exactly 1 V-cycle to match your AMG tests
-        PrintLevel = 0,     # Set to 1 or# 2. Algorithmic Matching (Crucial for your thesis)
-        # Match this to your Julia code's coarsening strategy
-        CoarsenType = 1,       # 1 = Classical Ruge-Stuben, 6 = Falgout, 10 = HMIS
-        
-        # Match this to your interpolation strategy
-        InterpType = 0,        # 0 = Classical Modified, 6 = Extended+i
-        
-        # Match your smoother
-        RelaxType = 0,         # 0 = Jacobi, 3 = Hybrid Gauss-Seidel
-        NumSweeps = 1,         # Ensure it only does 1 pre/post smoothing step per level
-        
-        # Match your geometry cutoff
-        StrongThreshold = 0.25 # The cutoff for strong connections (usually 0.25 for 2D) 2 if you want to verify HYPRE's internal logs
+        MaxIter = 1,       
+        PrintLevel = 0,    
+        CoarsenType = 1,       
+        InterpType = 0,        
+        RelaxType = 0,         
+        NumSweeps = 1,         
+        StrongThreshold = 0.25 
     )
 
-    # 7. Execute the Safe MPI Benchmark Loop
+    # 7. Execute the Safe, Synchronized MPI Benchmark Loop (Replaced BenchmarkTools)
     x_hypre = zero(b_hypre)
-
+    
+    # Warmup
     HYPRE.solve!(amg_solver, x_hypre, A_hypre, b_hypre)
+
     b = @benchmarkable HYPRE.solve!($amg_solver, $x_hypre, $A_hypre, $b_hypre)
-    t = run(b, evals=1, samples=100, seconds=300)
+    t = run(b; evals=1, seconds=300, samples=100)
+
     if 0 == MPI.Comm_rank(comm)
         show(stdout, "text/plain", t)
+        println("\n")
     end
+    
     job_id      = get(ENV, "SLURM_JOB_ID", "local") 
-    outfilename = "/u/aquerenghi/output_slurm/results$job_id.csv"
-    matrixname  = occursin(".bin", matrix_filename) ? "NACA$size_A" : "Laplace_2D_9P$size_A"
-    save_trials_result(t, outfilename, matrixname, size_A, comm)
-    # 8. Compute and Report Scalability Statistics
-    # local_mean_time = mean(trial.times) / 1e9
-    # local_min_time  = minimum(trial.times) / 1e9
-    # 
-    # # The true runtime of a parallel job is bound by the slowest rank
-    # global_mean_time = MPI.Allreduce(local_mean_time, MPI.MAX, comm)
-    # global_min_time  = MPI.Allreduce(local_min_time, MPI.MAX, comm)
-    # 
-    # if myrank == 0
-    #     println("\n=========================================")
-    #     println("--- HYPRE BoomerAMG V-Cycle Benchmark ---")
-    #     println("=========================================")
-    #     @printf("MPI Ranks         : %d\n", nranks)
-    #     @printf("Matrix Dimension  : %d x %d\n", N, N)
-    #     @printf("Global Mean Time  : %.6f s\n", global_mean_time)
-    #     @printf("Global Min Time   : %.6f s\n", global_min_time)
-    #     println("-----------------------------------------")
-    # end
+    outfilename = "/u/aquerenghi/output_slurm/hypre$job_id.csv"
+    matrixname  = occursin(".bin", matrix_filename) ? "NACA$N" : "Laplace_2D_9P$N"
+    
+    save_trials_result(t, outfilename, matrixname, N, comm)
 end
 
 function save_trials_result(t::BenchmarkTools.Trial,

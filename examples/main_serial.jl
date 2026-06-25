@@ -1,10 +1,14 @@
 using Serialization
 include("../AMG.jl")
 
-function main(; N_points = 2000, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
+function main(matrixfile::String; N_points = 2000, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 	# test 9 point FD laplacian matrix = -∇² on 500x500 2D grid
-  A = deserialize("csc_41049.bin") #Laplace_2D_9P(N) Laplace_2D_9P(N_points)# A = sparseMatrixForAMG
-  A = sparse(-A')
+  if endswith(matrixfile, ".bin")
+      A = deserialize("csc_41049.bin") #Laplace_2D_9P(N) Laplace_2D_9P(N_points)# A = sparseMatrixForAMG
+      A = sparse(-A')
+  else
+      A = Laplace_2D_9P(parse(Int, matrixfile))
+  end
 	# To use RBF-FD discretization of -∇²
 	# minus sign because A must be positive definite, transpose because it must be stored by rows
 	#A = sparse(-∇²')
@@ -30,8 +34,9 @@ function main(; N_points = 2000, N_AMG_iter = 22, ω = 1.0, θ = 0.2)
 	amg.levels[1].b .= A' * randn(A.m)
 	amg.levels[1].x .= 0 # <= initial guess  1.this is the result that have to be returned
 
-  compute_iterations_required_for_solve(amg, 1)
+  i = compute_iterations_required_for_solve(amg, 1)
 
+  println(i)
   # b = @benchmark iterations($amg, 1, 1) evals=1 seconds=300 samples=100
 	# show(stdout, "text/plain", b)
 	# println("\n")
@@ -61,5 +66,5 @@ function compute_iterations_required_for_solve(amg::AMG_data{Tv, Ti}, n_smooth::
 end
 # main()
 if abspath(PROGRAM_FILE) == @__FILE__
-    main()
+    main(ARGS[1])
 end
