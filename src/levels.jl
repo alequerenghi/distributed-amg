@@ -1,26 +1,26 @@
 function smoother_op(A::SparseMatrixCSC{Tv, Ti}, ω::Tv) where {Tv, Ti}
-	M = deepcopy(A)
-	Md = Vector{Tv}(undef, A.n)
-	u = one(Tv)
-	for i ∈ 1:size(A, 2)
-		aᵢᵢ = u
-		for k ∈ nzrange(A, i)
-			j = A.rowval[k]
-			if i == j
-				aᵢᵢ = A.nzval[k]
-				M.nzval[k] = u - ω
-			end
-		end
-		for k ∈ nzrange(A, i)
-			j = A.rowval[k]
-			v = A.nzval[k]
-			if i != j
-				M.nzval[k] = -v * ω / aᵢᵢ
-			end
-		end
-		Md[i] = ω / aᵢᵢ
-	end
-	return M, Md
+    M = SparseMatrixCSC{Tv, Ti}(A.m, A.n, A.colptr, A.rowval, copy(A.nzval))
+    Md = Vector{Tv}(undef, A.n)
+    u = one(Tv)
+    for i ∈ 1:size(A, 2)
+        aᵢᵢ = u
+        for k ∈ nzrange(A, i)
+            j = A.rowval[k]
+            if i == j
+                aᵢᵢ = A.nzval[k]
+                M.nzval[k] = u - ω
+            end
+        end
+        for k ∈ nzrange(A, i)
+            j = A.rowval[k]
+            v = A.nzval[k]
+            if i != j
+                M.nzval[k] = -v * ω / aᵢᵢ
+            end
+        end
+        Md[i] = ω / aᵢᵢ
+    end
+    return M, Md
 end
 
 "Sparse identity matrix of size n"

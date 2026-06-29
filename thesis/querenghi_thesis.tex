@@ -1,17 +1,30 @@
+% \DocumentMetadata{
+% 	pdfversion=1.7,
+% 	pdfstandard=A-2b,
+% 	lang=en-US
+% }
 \documentclass[10pt,a4paper,twoside]{book}
 
-\usepackage[english]{babel}
+\usepackage[english, italian]{babel}
 \usepackage[htt]{hyphenat}
-\usepackage{biblatex}
+\usepackage[sorting=ynt,
+						style=numeric,
+						backend=biber,
+						doi=true,
+						url=false,
+						eprint=false,
+]{biblatex}
 \usepackage{enumitem}
 \usepackage{parskip}
 %\usepackage{layaureo}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
 \usepackage{amssymb}
 \usepackage{amsmath}
 \usepackage{algpseudocode}
 \usepackage{algorithm}
 \usepackage{bm}
-\usepackage{minted}
 \usepackage{multirow}
 \usepackage{csquotes}
 \usepackage{tikz}
@@ -22,15 +35,19 @@
 \usepackage{hyperref}
 \usepackage[svgnames]{xcolor}
 %\usepackage{fontspec}
-\usepackage[acronym]{glossaries}
+\usepackage[acronym, nonumberlist, automake]{glossaries}
 \usetikzlibrary{positioning, arrows.meta, shapes.geometric, shadows.blur}
 
-\title{Qualcosa tipo AMG on Distributed Memory Machines}
-\author{Alessandro Querenghi}
-\date{\today}
-
-
 %\setmonofont{menlo}
+
+\hypersetup{
+	pdftitle={Julia Parallel Algebraic Multigrid},
+	pdfpagemode=UseNone,
+	linkcolor=red,
+	citecolor=green,
+	urlcolor=magenta,
+	pdfstartview=FitH
+}
 
 \setlist[itemize]{label=-}
 
@@ -41,7 +58,9 @@
 
 \addbibresource{sources.bib}
 
+
 \setacronymstyle{long-short}
+\makeglossaries
 \newacronym{cae}{CAE}{Computer-Aided Engineering}
 \newacronym{cfd}{CFD}{Computational Fluid Dynamics}
 \newacronym{dof}{DoF}{Degrees of Freedom}
@@ -86,6 +105,8 @@
 \newacronym{fma}{FMA}{Fused Multiply-Add}
 \newacronym{numa}{NUMA}{Non-Uniform Memory Access}
 \newacronym{gpu}{GPU}{Graphical Processing Unit}
+\newacronym{cg}{CG}{Conjugate Gradient}
+\newacronym{gmres}{GMRES}{Generalized Minimal Residual}
 
 % Arguments:
 % #1: CSV Filename (e.g., amg_summary.csv)
@@ -101,8 +122,8 @@
                 title={Parallel Speedup Component Profiles},
                 xlabel={Number of MPI Ranks},
                 ylabel={Speedup Factor},
-                xmin=1, xmax=150,
-                ymin=1, ymax=150,
+                xmin=1, xmax=144,
+                ymin=1, ymax=144,
                 %xtick={1,12,24,36,48,60,72},
                 %ytick={1,12,24,36,48,60,72},
                 legend pos=north west,
@@ -215,13 +236,13 @@
                 xlabel={Number of MPI Ranks},
                 ylabel={Execution Time (seconds)},
                 %xmode=log, % Log scale for ranks
-                ymode=log, % Log scale for time
+                % ymode=log, % Log scale for time
                 %log basis x=10,
                 log basis y=10,
                 grid=both,
                 grid style={dashed, gray!30},
                 minor grid style={dotted, gray!20},
-                legend pos=north west, % Positioned out of the way of the data curve
+                legend pos=north east, % Positioned out of the way of the data curve
                 legend style={
                     cells={anchor=west},
                     fill opacity=0.8,
@@ -250,17 +271,120 @@
             \end{axis}
         \end{tikzpicture}
         \caption{#4}
-        \label{#3}
+        \label{fig:#3}
     \end{figure}
 }
 
 \begin{document}
 
-\maketitle
+\pagenumbering{gobble}
+
+\begin{titlepage}
+	\begin{center}
+		{\Large \scshape Università degli Studi di Trieste\par}
+		{\scshape Dipartimento di Ingegneria e Architettura\par}
+		\vspace{2em}
+
+		\includegraphics[width=3cm]{images/University_of_Trieste_Logo.png}
+
+		\vspace*{2em}
+		{\scshape Master degree in Computer Engineering\par}
+		\vspace*{1em}
+		{\huge \bfseries Julia Implementation of the Algebraic
+			Multigrid Method on Distributed-memory Machines\par}
+
+		\vspace*{\fill}
+
+		\begin{tabular}{lrl}
+			Candidate:& &\textbf{Alessandro Querenghi}\\
+			Supervisor:&Prof.&\textbf{Andrea De Lorenzo}\\
+				Co-supervisors:&Dr.&\textbf{Riccardo Zamolo}\\
+										 &Dr.&\textbf{Mauro Munerato}
+		\end{tabular}
+
+		\vspace{0.1\textheight}
+		\today\\
+		Academic year: 2025/2026
+\end{center}
+\end{titlepage}
+
+
+\chapter*{Abstract} The transition toward meshless methods, such as the
+\gls{rbffd} method, represents a significant paradigm shift in \gls{cfd}.  By
+eliminating the need for complex and fragile grid generation, meshless methods
+offer unparalleled geometric flexibility. However, they yield large and
+unstructured, sparse linear systems that challenge traditional iterative
+solvers. While \gls{amg} methods provide an optimal $O(N)$ algorithmic
+complexity by constructing a hierarchy of coarser representations
+algebraically, applying them to extreme-scale problems with tens of millions of
+\gls{dof} necessitates highly efficient distributed-memory parallelization.
+
+This thesis presents the design, development, and performance profiling of a
+distributed-memory \gls{amg} solver implemented natively in the Julia
+programming language. Utilizing the \gls{mpi} via the \texttt{MPI.jl} package,
+the proposed framework focuses on the parallelization of the multigrid V-cycle.
+The solver employs a solver-centric parallelization strategy, utilizing METIS
+for domain decomposition and a tailored parallel hybrid Gauss-Seidel smoother
+designed to minimize communication latency across the \gls{hpcc} network
+fabric. 
+
+Comprehensive numerical experiments were conducted on both structured
+two-dimensional Laplacian domains and unstructured NACA airfoil configurations
+comprising up to 50 million \glspl{dof}. The scalability analysis demonstrates
+highly robust parallel performance, achieving a peak computational speedup of
+over $60$x on $144$ parallel processes. Furthermore, a comparative benchmark
+against the industry-standard \gls{hypre} BoomerAMG library reveals that the
+specialized Julia implementation executes a single V-cycle in a comparable
+time, showing that the parallelization strategies adopted reflect positively in
+the parallel performances.  Ultimately, this work establishes a foundational
+step toward a fully parallelized meshless \gls{cfd} pipeline, proving that
+modern, high-level languages like Julia can actively and efficiently compete in
+large-scale numerical computing. 
+
+\chapter*{Abstract in italiano}
+\glsresetall
+\selectlanguage{italian}
+La transizione verso metodi meshless, come il metodo \gls{rbffd}, rappresenta
+un cambio di paradigma nel mondo della \gls{cfd}. Eliminando la fase di
+generazione della mesh, complessa e fragile, i metodi meshless offrono
+invidiabile flessibilità geometrica. Siccome producono sistemi lineari di
+grandi dimensioni, sparsi e privi di struttura mettono alla
+prova i solver iterativi tradizionali. Mentre i metodi \gls{amg} offrono una
+complessità algoritmica ottimale di $O(N)$, realizzando una gerarchia di
+rappresentazioni algebriche, applicarli a problemi di scala estrema, con decine
+di milioni di \glspl{dof} necessita di sistemi di parallelizzazione a memoria
+distribuita estremamente efficienti. 
+
+Questa tesi presenta il design, lo sviluppo e lo studio delle performance di un
+solver \gls{amg} a memoria distribuita, implementato nel linguaggio di
+programmazione Julia. Il framework proposto si concentra sulla
+parallelizzazione della fase di risoluzione utilizzando \gls{mpi} tramite il
+pacchetto \texttt{MPI.jl}. Il solver sfrutta una parallelizzazione concentrata
+nella fase di risoluzione che fa uso di METIS per decomporre il dominio e di
+uno smoother parallelo ibrido strutturato per ridurre la latenza nella
+comunicazione attraverso la rete del \gls{hpcc}.
+
+Estesi esperimenti numerici sono stati condotti sia su domini bidimensionali
+strutturati che su un profilo NACA airfoil non strutturato, comprendenti fino a
+50 milioni di \glspl{dof}. L'analisi di scalabilità dimostra una performance
+parallela robusta, raggiungendo uno speedup massimo che supera $60$x su $144$
+processi paralleli. È stato inoltre condotto un benchmark comparativo contro
+BoomerAMG di \gls{hypre}, un framework professionale di solver e
+precondizionatori. I risultati mostrano che l'implementazione in Julia richiede
+tempi comparabili con quelli impiegati da \gls{hypre}, mostrando come le
+ottimizzazioni impiegate si riflettano nelle performance. In conclusione,
+questo lavoro getta le basi per realizzare una pipeline \gls{cfd} meshless
+completamente parallela, dimostrando che linguaggi moderni e di alto livello
+com Julia, possono effettivamente competere nel mondo del calcolo numerico su
+larga scala.
+\selectlanguage{english}
 
 \tableofcontents
 
 \chapter*{Introduction}
+\addcontentsline{toc}{chapter}{Introduction}
+\pagenumbering{arabic}
+\glsresetall
 
 The landscape of \gls{cae} has undergone a significant paradigm shift over the
 last few decades. The transition from physical prototyping to high-fidelity
@@ -271,6 +395,264 @@ thermal and fluid flow phenomena. By enabling the digital reproduction of
 physical processes, \gls{cfd} allows for the exploration of design spaces that
 are either too costly or physically impossible to investigate experimentally,
 such as intra-organ blood flow or high-temperature combustion environments.
+
+
+In order to address these phenomena and industrial processes accurately,
+precise and complex simulations are required. However, the pursuit of higher
+resolution and the modeling of multi-scale phenomena have led to a staggering
+increase in computational demand. As problem sizes grow into the millions or
+billions of \gls{dof}, the efficiency of the underlying numerical methods and
+their ability to scale on modern \gls{hpc} architectures become the primary
+bottlenecks. The need for efficient and effective methods capable of taking
+advantage of the extreme resources offered by \gls{hpcc} becomes primary when
+the size of the problem at hand exceeds the limits and the resource
+availability of consumer level computers.
+
+At the core of \gls{cfd} simulations lies the fundamental requirement to solve
+large systems of linear equations derived from the numerical discretization of
+governing \gls{pde}. As physical models scale to resolve multi-scale phenomena,
+the problem size expanding into millions or billions of \gls{dof} commands a
+staggering increase in requisite computational resources. Because the algebraic
+complexity of traditional numerical approaches is tightly coupled with the
+system's dimensionality, it is imperative to employ solution frameworks that
+exhibit linear or quasi-linear scaling characteristics. Consequently, the
+iterative solution phase of these systems remains the primary computational
+bottleneck in modern \gls{cfd} workflows, representing the most
+resource-intensive and demanding phase within the entire simulation pipeline.
+
+This work is part of a meshless framework based on the \gls{rbffd} method developed by Zamolo \cite{zamolo} and aims at parallelizing the \gls{amg} solver over distributed-memory machines. 
+Among meshless methods, the \gls{rbffd} method has emerged as a promising alternative because it combines geometric flexibility with sparse discretizations suitable for large-scale simulations. Solving efficiently the sparse and unstructured linear systems generated by \gls{rbffd} requires scalable iterative solvers. \gls{amg} is particularly attractive because it constructs multilevel hierarchies directly from the system matrix, without the need for geometrical connections, making it well suited for meshless discretizations.
+
+\subsection*{Objective of the Thesis}
+
+The primary objective of this thesis is the design, implementation, and
+architectural optimization of a distributed-memory parallel \gls{amg} solver
+natively developed within the Julia programming language \cite{julia}. In
+alignment with typical \gls{cfd} workflows where the governing linear operators
+remain structurally invariant or evolve slowly across successive time steps, a
+strategic decision was made to concentrate the parallelization efforts
+exclusively on accelerating the multi-level solve phase. This focus represents
+a critical milestone in establishing an end-to-end, fully parallel meshless
+pipeline, as the iterative solution of the sparse linear systems arising from
+\gls{pde} discretizations continues to act as the primary computational
+bottleneck. By leveraging the specialized hardware resources natively offered
+by modern \gls{hpcc} this framework achieves execution efficiencies and
+parallel speedups that remain entirely out of reach for traditional single-node
+workstations. Ultimately, the selection of the Julia language underscores a
+commitment to engineering a highly specialized, performance-oriented numerical
+solver that bridges the gap between high-level development productivity and
+low-level compiled execution efficiency without relying heavily on monolithic
+external libraries.
+
+To rigorously evaluate the mathematical efficacy and parallel scaling
+performance of the developed framework, extensive scalability analyses were
+executed across distinct geometric validation environments. The underlying goal
+of these benchmarks is to thoroughly map the algorithmic properties of the
+distributed \gls{amg} methodology, which was achieved by profiling both strong
+and weak scalability trends across a diverse set of process topologies and
+problem dimensions containing up to 50 million points. Furthermore, a critical component of this validation pipeline involves a
+comprehensive comparative analysis against the industry-standard \gls{hypre}
+library \cite{hypre} and its mature BoomerAMG solver \cite{boomeramg}. This
+professional baseline context provides an explicit benchmark to characterize
+exactly how the custom native Julia solver performs relative to
+state-of-the-art, professionally maintained parallel linear algebra suites
+under constrained cluster environments.
+
+The primary scientific and software engineering contributions of this
+dissertation are summarized as follows:
+\begin{itemize}
+		\item \textbf{Native Distributed-Memory Architecture}: The design and
+			realization of a native linear solver built within the Julia parallel
+			ecosystem, adhering strictly to a \gls{spmd} paradigm driven by a pure
+			\gls{mpi} configuration tailored for the multigrid V-cycle.
+		\item \textbf{Optimized Halo-Exchange Kernels}: The development of an
+			adapted, topology-agnostic parallel sparse matrix-vector multiplication
+			operator implementing a non-blocking execution pattern to systematically
+			minimize inter-node communication volume and mask network transport
+			latency.
+		\item \textbf{Parallel Hybrid Smoothers}: The implementation of distributed
+			relaxation operators engineered as a Block-Jacobi scheme with local
+			Successive Over-Relaxation/Gauss-Seidel sweeps, balancing rapid
+			high-frequency error attenuation with physical execution throughput
+			across cluster boundaries.
+		\item \textbf{Rigorous Industrial Benchmarking}: A systematic experimental
+			profiling establishing a direct execution time and memory consumption
+			comparison against \gls{hypre}'s BoomerAMG on massive-scale
+			high-performance computing hardware.
+\end{itemize}
+
+\section*{Outline of the work}
+
+The remainder of this thesis is organized as follows.
+
+\textbf{Chapter 1} delineates the theoretical foundations of \gls{rbffd}
+discretizations and the mathematical underpinnings of multigrid methods. The
+discussion explores modern meshless formulations, elucidating the structural
+characteristics that dictate the accuracy, stability, and computational
+efficiency of \gls{rbf} techniques from an engineering perspective.
+Additionally, this chapter outlines the fundamental mechanics of multigrid
+algorithms, offering a comparative analysis that contrasts \gls{amg} against
+conventional direct and iterative solvers. This comprehensive overview
+establishes the prerequisite context to demonstrate why an algebraically
+driven, distributed-memory parallel framework is uniquely equipped to handle
+the large-scale sparse linear systems generated by \gls{rbffd} schemes.
+
+\textbf{Chapter 2} delineates the overarching methodology, focusing on the
+structural challenges inherent to distributed-memory parallelism and the
+architectural choices guiding the software design. Within this context, the
+selection of the Julia programming language and its
+high-performance parallel ecosystem is thoroughly evaluated. This is
+accompanied by an in-depth discussion of the core implementation strategies and
+technical specifications of the distributed smoothing operators engineered for
+the solver.
+
+\textbf{Chapter 3} details the technical implementation of the parallel solver,
+focusing on the seamless integration of point-to-point and collective
+communication primitives with tailored data distribution strategies. Tracing
+the design evolution from initial parallel prototypes to the finalized,
+high-performance \gls{mpi} solution, this chapter exposes the inner mechanics
+of the distributed linear solver. Special attention is dedicated to localized
+memory optimization techniques, highlighting the critical algorithmic
+trade-offs and execution constraints considered to minimize parallel
+communication overhead.
+
+\textbf{Chapter 4} presents the experimental numerical results, validating the
+developed solver's runtime efficiency, algorithmic scalability, and precision
+across a series of representative \gls{cfd} benchmarks. After characterizing
+the high-performance computing test environments and experimental parameters, a
+rigorous evaluation of both strong and weak scaling profiles is conducted. The
+chapter culminates in a comprehensive comparative analysis against the\linebreak
+industry-standard BoomerAMG solver from the \gls{hypre} library, mapping out
+the clear performance limits and structural advantages of the custom
+implementation.
+
+\textbf{Chapter 5} concludes the dissertation by synthesizing the primary
+contributions of this research and identifying key vectors for future work.
+Particular emphasis is placed on extending distributed-memory parallelization
+to the currently serialized multigrid setup phase, aimed at achieving fully
+end-to-end parallel execution.
+
+\chapter{Theoretical Background}
+
+This chapter establishes the comprehensive theoretical foundations for the
+numerical methodologies deployed throughout this thesis. Firstly, it presents an
+overview of meshless methods, delineating their core mathematical formulations
+and practical engineering applications. The focus then shifts to the
+\gls{rbffd} framework, exploring its underlying mathematical principles from
+basic \gls{rbf} interpolation mechanisms to the subtleties of numerical
+stability and discrete implementations for solving \glspl{pde}. Concluding the
+chapter is a detailed exposition of multigrid theory, focusing on the specific
+algorithmic design choices that characterize this parallel \gls{amg} solver,
+with special emphasis on the structural configurations engineered for the
+smoothing operators.
+
+\section{Meshless Methods}
+
+Numerical methods for the solution of \glspl{pde} require the computational
+domain to be discretized. Traditionally, this is performed with methods such as
+the \gls{fem} \cite{FEM} and the \gls{fvm} \cite{FVM} which have dominated the
+field since the 1970s. These methods rely on a mesh, that is a discretization
+of the space into smaller volumes or polygons. The mesh is used to define local
+approximations and discrete operators. While robust, these mesh-based
+approaches face significant challenges in scenarios involving large
+deformations, moving boundaries, or complex geometries; this happens because
+mesh generation and maintenance (remeshing) are computationally expensive and
+prone to introducing large errors, or even the divergence of the calculations.
+Figure~\ref{fig:mesh} presents an example of the discretization of a mechanical
+component with a mesh. 
+
+To address these limitations, \emph{meshless} (or meshfree) methods have been
+developed \cite{meshless}. Unlike traditional methods, meshless techniques
+require only a set of scattered nodes within the domain, discarding the need
+for explicit element connectivity. This flexibility allows for seamless
+handling of complex geometries and adaptive refinement.
+Figure~\ref{fig:meshless} presents an example of a meshless discretization. 
+
+\begin{figure}[htbp]
+	\centering
+	\begin{subfigure}[b]{.5\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{images/component_mesh.png}
+		\caption{}
+		\label{fig:mesh}
+	\end{subfigure}%
+	\hfill
+	\begin{subfigure}[b]{.5\linewidth}
+		\centering
+		\includegraphics[width=\textwidth]{images/engine_meshless.png}
+		\caption{}
+		\label{fig:meshless}
+	\end{subfigure}
+	\caption{Examples of mechanical component discretized with mesh
+	\subref{fig:mesh}, and an engine discretized with node cloud
+\subref{fig:meshless} \cite{ngc3d}}
+\end{figure}
+
+The fundamental principle of meshless methods lies in the construction of a
+trial function $\tilde{u}(\bm{x})$ to approximate the unknown solution
+$u(\bm{x})$. Given a set of $N$ nodes $\{\bm{x}_i\}_{i=1}^N$ distributed over a
+physical domain $\Omega \subset \mathbb{R}^d$, the trial function is expressed
+as a linear combination of basis functions:
+\begin{equation}
+	\tilde{u}(\bm{x}) = \sum_{i=1}^N a_i \Pi_i(\bm{x})
+\end{equation}
+where $a_i$ are the expansion coefficients and $\Pi_i$ are the \emph{basis
+functions}. The coefficients $a_i$ are determined by enforcing consistency
+with the nodal values $u_i$ and the prescribed boundary conditions. 
+
+Various techniques exist to define the relationship between coefficients and
+nodal values, including \gls{mls} \cite{least-squares}, \gls{rkpm}
+\cite{particleMeth}, and Kriging interpolation \cite{kriging}. 
+
+Different choices can also be made with respect to the choice of the basis
+functions $\Pi_i$. An important distinction depends upon the choice between
+global basis functions, which are non-zero over the whole domain, and local
+basis functions, which are non-zero only over a limited part of the domain. The
+expansion is thus a local expansion which depends upon a small number of nodes
+which constitute the local support for $\tilde{u}$. The benefits in the use of
+local approaches are well known in the field of meshless simulations of
+engineering problems \cite{localVsGlobal,YAO20121640}. The \gls{rbffd} method
+considered in this thesis belongs to this second class and is described in the
+following section.
+
+Once the formal expression for the approximation has been completely defined,
+it can be employed for the actual discretization of the governing equation, a
+continuous \gls{pde}  with a finite set of equations, can be carried out using
+both the weak form of the \gls{pde} or its strong form. The former case belongs
+to the class of Galerkin approaches which require to perform some integrals
+with respect to the basis functions, while the latter case belongs to the class
+of collocation approaches which require the evaluation of the involved
+derivatives at the nodes only.
+
+\begin{sloppypar}
+	A particularly promising meshless variant is the \gls{rbffd} method.  With
+	\gls{rbffd} differential operators are approximated utilizing local \gls{rbf}
+	interpolants over a set of nearest neighbors. This approach combines the
+	high-order accuracy and geometric flexibility of \glspl{rbf} with the
+	\emph{sparse matrix} structures characteristic of traditional \gls{fd}
+	methods.  Since the discretization of the domain comprises several thousands
+	or even millions of nodes, the numerical approximations obtained from the
+	\gls{rbffd} method are stored in sparse matrices, data structures where only
+	the non-zero elements are stored. The resulting linear systems are often
+	ill-conditioned, and small approximation errors produce incorrect results.
+	They are also unstructured, making it impossible to apply advanced techniques
+	that require systems with higher regularity; in order to tackle these
+	challenges, sophisticated preconditioning and iterative solution strategies
+	are required to remain computationally tractable.
+\end{sloppypar}
+
+Figure~\ref{fig:rbffd_cae_workflow} contains a schematic workflow illustrating
+the integrated stages of an \gls{rbffd} meshless simulation, tracing the
+pipeline from initial \gls{cae} boundary definition through localized algebraic
+formulations to high-performance parallel linear system resolution and final
+post-processing. As illustrated in Figure~\ref{fig:rbffd_cae_workflow},
+\gls{rbffd} is the only one stage of the overall simulation pipeline. Once the
+local differentiation weights have been assembled into the global sparse system
+$\bm{Au}=\bm{f}$, the computational cost is dominated by the solution of this
+linear system. The remainder of this chapter introduces the \gls{rbffd}
+discretization and the iterative techniques required to efficiently solve these
+systems, providing the theoretical foundation for the distributed \gls{amg}
+implementation presented in the following chapters.
 
 \begin{figure}[htbp]
     \centering
@@ -349,211 +731,19 @@ such as intra-organ blood flow or high-temperature combustion environments.
     \label{fig:rbffd_cae_workflow}
 \end{figure}
 
-However, the pursuit of higher resolution and the modeling of multi-scale
-phenomena have led to a staggering increase in computational demand. As problem
-sizes grow into the millions or billions of \gls{dof}, the efficiency of the
-underlying numerical methods and their ability to scale on modern \gls{hpc}
-architectures become the primary bottlenecks.
-
-Traditional discretization frameworks, such as the \gls{fem} \cite{FEM} and the
-\gls{fvm} \cite{FVM} have dominated the field since the 1970s. These methods
-rely on a mesh, that is a discretization of the space into smaller volumes or
-polygons. The mesh is used to define local approximations and discrete
-operators. While robust, these mesh-based approaches face significant
-challenges in scenarios involving large deformations, moving boundaries, or
-complex geometries; this happens because mesh generation and maintenance
-(remeshing) are computationally expensive and prone to introducing large
-errors, or even the divergence of the calculations.
-
-\begin{figure}[htbp]
-	\includegraphics[width=\linewidth]{images/component_mesh.png}
-	\caption{Mechanical component discretized with mesh}
-\end{figure}
-
-To address these limitations, \emph{meshless} (or meshfree) methods have been
-developed \cite{meshless}. Unlike traditional methods, meshless techniques
-require only a set of scattered nodes within the domain, discarding the need
-for explicit element connectivity. This flexibility allows for seamless
-handling of complex geometries and adaptive refinement.
-
-\begin{figure}[htbp]
-	\includegraphics[width=\linewidth]{images/engine_meshless.png}
-	\caption{Engine discretized with node cloud, from \cite{ngc3d}}
-\end{figure}
-
-\subsection*{Radial Basis Function-generated Finite Difference method}
-
-A particularly promising meshless variant is the \gls{rbffd} method.  With
-\gls{rbffd} differential operators are approximated utilizing local \gls{rbf}
-interpolants over a set of nearest neighbors. This approach combines the
-high-order accuracy and geometric flexibility of \gls{rbf}s with the
-\emph{sparse matrix} structures characteristic of traditional \gls{fd} methods.
-Since the discretization of the domain comprises several thousands or even
-millions of nodes, the numerical approximations obtained from the \gls{rbffd}
-method are stored in sparse matrices, data structures where only the non-zero
-elements are stored. The resulting linear systems are often ill-conditioned,
-and small approximation errors produce incorrect results. They are also
-unstructured, making it impossible to apply advanced techniques that require
-systems with higher regularity; in order to tackle these challenges,
-sophisticated preconditioning and iterative solution strategies are required to
-remain computationally tractable.
-
-\subsection*{Solvers}
-
-For large-scale simulations, direct solvers based on LU factorization become
-prohibitive due to $O(N^3)$ complexity and $O(N^2)$ memory scaling. %serve citazione???
-While iterative Krylov subspace methods, such as \gls{bicgstab}
-or \emph{GMRES}, offer a more scalable alternative when coupled with
-preconditioners like \gls{ilu}, they often suffer from a degradation in
-convergence rates as the problem size increases. This is primarily because
-standard relaxations (smoothers) are effective at eliminating high-frequency
-error components but struggle with low-frequency, ``smooth'' errors.
-
-\gls{amg} addresses this by constructing a hierarchy of coarser representations
-of the system. By performing corrections across multiple scales, \gls{amg}
-ensures that error components at all frequencies are attenuated effectively,
-ideally leading to $O(N)$ algorithmic complexity. In the context of meshless
-methods, where a geometric grid hierarchy does not exist, \gls{amg} is
-particularly well-suited as it constructs the hierarchy based solely on the
-algebraic entries of the coefficient matrix.
-
-\subsection*{Objective of the Thesis}
-
-The primary objective of this thesis is the design and development of a
-parallel implementation of the \gls{amg} algorithm within the Julia programming
-language \cite{julia}, specifically optimized for distributed-memory architectures. 
-
-Building upon the sequential \gls{amg} framework developed by Zamolo
-\cite{zamolo}, this work focuses on accelerating the solution phase of the
-multilevel cycle. A strategic decision was made to prioritize the
-parallelization of the solver over the setup phase. This approach is motivated
-by typical \gls{cfd} workflows, such as transient simulations or iterative
-design optimizations, where the coefficient matrix remains structurally static
-or evolves slowly, while the system must be solved repeatedly for varying load
-vectors (right-hand sides). 
-
-By distributing the multilevel hierarchy across multiple nodes once, the
-implementation allows for highly efficient, repetitive solves, leveraging the
-high-level productivity of Julia without sacrificing the performance required
-for large-scale engineering applications. This work serves as a foundational
-step toward a fully parallelized meshless \gls{cfd} pipeline, aiming to bridge
-the gap between academic meshless prototypes and state-of-the-art parallel
-solvers like \emph{BoomerAMG} \cite{boomeramg}.
-
-\section*{Outline of the work}
-
-The remainder of this thesis is organized as follows.
-
-\textbf{Chapter 1} delineates the theoretical foundations of \gls{rbffd}
-discretizations and the mathematical underpinnings of multigrid methods. The
-discussion explores modern meshless formulations, elucidating the structural
-characteristics that dictate the accuracy, stability, and computational
-efficiency of \gls{rbf} techniques from an engineering perspective.
-Additionally, this chapter outlines the fundamental mechanics of multigrid
-algorithms, offering a comparative analysis that contrasts \gls{amg} against
-conventional direct and iterative solvers. This comprehensive overview
-establishes the prerequisite context to demonstrate why an algebraically
-driven, distributed-memory parallel framework is uniquely equipped to handle
-the large-scale sparse linear systems generated by \gls{rbffd} schemes.
-
-\textbf{Chapter 2} delineates the overarching methodology, focusing on the
-structural challenges inherent to distributed-memory parallelism and the
-architectural choices guiding the software design. Within this context, the
-selection of the Julia programming language and its
-high-performance parallel ecosystem is thoroughly evaluated. This is
-accompanied by an in-depth discussion of the core implementation strategies and
-technical specifications of the distributed smoothing operators engineered for
-the solver.
-
-\textbf{Chapter 3} details the technical implementation of the parallel solver,
-focusing on the seamless integration of point-to-point and collective
-communication primitives with tailored data distribution strategies. Tracing
-the design evolution from initial parallel prototypes to the finalized,
-high-performance \gls{mpi} solution, this chapter exposes the inner mechanics
-of the distributed linear solver. Special attention is dedicated to localized
-memory optimization techniques, highlighting the critical algorithmic
-trade-offs and execution constraints considered to minimize parallel
-communication overhead.
-
-\textbf{Chapter 4} presents the experimental numerical results, validating the
-developed solver's runtime efficiency, algorithmic scalability, and precision
-across a series of representative \gls{cfd} benchmarks. After characterizing
-the high-performance computing test environments and experimental parameters, a
-rigorous evaluation of both strong and weak scaling profiles is conducted. The
-chapter culminates in a comprehensive comparative analysis against the\linebreak
-industry-standard BoomerAMG solver from the \gls{hypre} library, mapping out
-the clear performance limits and structural advantages of the custom
-implementation.
-
-\textbf{Chapter 5} concludes the dissertation by synthesizing the primary
-contributions of this research and identifying key vectors for future work.
-Particular emphasis is placed on extending distributed-memory parallelization
-to the currently serialized multigrid setup phase, aimed at achieving fully
-end-to-end parallel execution.
-
-\chapter{Background}
-
-This chapter establishes the comprehensive theoretical foundations for the
-numerical methodologies deployed throughout this thesis. It commences with an
-overview of meshless methods, delineating their core mathematical formulations
-and practical engineering applications. The focus then shifts to the
-\gls{rbffd} framework, exploring its underlying mathematical principles from
-basic \gls{rbf} interpolation mechanisms to the subtleties of numerical
-stability and discrete implementations for solving \glspl{pde}. Concluding the
-chapter is a detailed exposition of multigrid theory, focusing on the specific
-algorithmic design choices that characterize this parallel \gls{amg} solver,
-with special emphasis on the structural configurations engineered for the
-smoothing operators.
-
-\section{Meshless Methods}
-
-The fundamental principle of meshless methods lies in the construction of a
-trial function $\tilde{u}(\bm{x})$ to approximate the unknown solution
-$u(\bm{x})$. Given a set of $N$ nodes $\{\bm{x}_i\}_{i=1}^N$ distributed over a
-physical domain $\Omega \subset \mathbb{R}^d$, the trial function is expressed
-as a linear combination of basis functions:
-\begin{equation}
-	\tilde{u}(\bm{x}) = \sum_{i=1}^N a_i \Pi_i(\bm{x})
-\end{equation}
-where $a_i$ are the expansion coefficients and $\Pi_i$ are the \emph{basis
-functions}. The coefficients $a_i$ are determined by enforcing consistency
-with the nodal values $u_i$ and the prescribed boundary conditions. 
-
-Various techniques exist to define the relationship between coefficients and
-nodal values, including \gls{mls} \cite{least-squares}, \gls{rkpm}
-\cite{particleMeth}, and Kriging interpolation \cite{kriging}. 
-
-Different choices can also be made with respect to the choice of the basis
-functions $\Pi_i$. An important distinction depends upon the choice of global
-basis functions, which are non-zero over the whole domain, and local basis
-functions, which are non-zero only over a limited part of the domain. The
-expansion is thus a local expansion which depends upon a small number of nodes
-which constitute the local support for $\tilde{u}$. The benefits in the use of
-local approaches are well known in the field of meshless simulations of
-engineering problems \cite{localVsGlobal,YAO20121640}.
-
-Once the formal expression for the approximation has been completely defined,
-it can be employed for the actual discretization of the governing equation, a
-continuous \gls{pde}  with a finite set of equations, can be carried out using
-both the weak form of the \gls{pde} or its strong form. The former case belongs
-to the class of Galerkin approaches which require to perform some integrals
-with respect to the basis functions, while the latter case belongs to the class
-of collocation approaches which require the evaluation of the involved
-derivatives at the nodes only.
-
 \section[The RBF-FD method]{The Radial Basis Function-generated Finite Difference Method}
+
 The \gls{rbffd} method is a local meshless collocation technique that
 generalizes the classical \gls{fd} method to scattered nodes. In \gls{rbffd},
 the solution to a \gls{pde} is assumed to be known at discrete locations. For
 each node $\bm{x}_i$, a local stencil $\mathcal{S}_i$ is defined, consisting of
 the node itself and its $n$ nearest neighbors.
 
-The basis of each of the methods employed in the numerical solution of
-\gls{pde}s is the construction of suitable approximations for the solution
-itself and for its derivatives. These formal approximations are then introduced
-into the involved \gls{pde} in order to obtain the sought solution. The
-application of this collocation strategy to every node in the domain transforms
-the continuous \gls{pde} into a global linear system:
+Like other numerical methods for solving \gls{pde}, \gls{rbffd} constructs
+local approximations of the unknown solution and its derivatives. These
+approximations of the unknown solutions are substituted into the governing
+differential equation through a collocation procedure, yielding a system of
+algebraic equations of the form:
 \begin{equation}
 	\bm{A}\bm{u} = \bm{f}
 \end{equation}
@@ -570,25 +760,25 @@ The fundamental challenge in meshless discretization is the interpolation of
 data on scattered nodes $\{\bm{x}_i\}_{i=1}^n \in \mathbb{R}^D$. According to
 the \emph{Mairhuber-Curtis theorem} \cite{curtis, mairhuber, fornberg}, for
 any set of basis functions independent of node locations, the interpolation
-problem is not guaranteed to be well-posed in $D > 1$. \gls{rbf}s overcome this
+problem is not guaranteed to be well-posed in $D > 1$. \glspl{rbf} overcome this
 by employing basis functions that depend on the Euclidean distance between
 nodes.
 
-\gls{rbf}s are defined as follows:
+\glspl{rbf} are defined as follows:
 \[
 	\phi_j(\bm{x})=\varphi(\|\bm{x}-\bm{x}_j\|)
 \]
 for which there is a dependence upon the distance from the interpolation node $\bm{x}_j$. 
 
 The choice of the radial kernel $\varphi(r)$ is critical for the stability and
-convergence of the method. Common \gls{rbf}s are summarized in Table
+convergence of the method. Common \glspl{rbf} are summarized in Table
 \ref{tab:rbfs}, categorized into \emph{infinitely smooth kernels} (which typically
 require a shape parameter $\varepsilon$) and \emph{piecewise smooth kernels} like
 \gls{phs}
 
-\begin{table}[h]
+\begin{table}[tb]
 	\centering
-	\label{tab:rbfs}
+	\caption{Commonly used Radial Basis Functions.}
 	\begin{tabular}{ll}
 		\hline
 		\textbf{Name} & $\varphi(r)$ \\ \hline
@@ -598,7 +788,7 @@ require a shape parameter $\varepsilon$) and \emph{piecewise smooth kernels} lik
 		\gls{tps} & $r^k \log r, \quad k \in \{2, 4, \dots\}$ \\
 		\gls{phs} & $r^k, \quad k \in \{1, 3, \dots\}$ \\ \hline
 	\end{tabular}
-	\caption{Commonly used Radial Basis Functions.}
+	\label{tab:rbfs}
 \end{table}
 
 \subsection*{Polynomial Augmentation and Coordinate Shifting}
@@ -628,8 +818,8 @@ The interpolation system is completed by imposing orthogonality conditions on
 the \gls{rbf} coefficients, leading to the following symmetric system:
 \begin{equation}
 	\begin{pmatrix}
-		\bm{\Phi} & \bm{P} \\
-		\bm{P}^T & \bm{0}
+		\bm{\Phi} & \mathcal{P} \\
+		\mathcal{P}^T & \bm{0}
 	\end{pmatrix}
 	\begin{Bmatrix}
 		\bm{a} \\
@@ -641,7 +831,7 @@ the \gls{rbf} coefficients, leading to the following symmetric system:
 		\bm{0}
 	\end{Bmatrix}
 \end{equation}
-where $\bm{\Phi}_{ij} = \varphi(\|\bm{x}_i - \bm{x}_j\|)$ and $\bm{P}_{ij} =
+where $\bm{\Phi}_{ij} = \varphi(\|\bm{x}_i - \bm{x}_j\|)$ and $\mathcal{P}_{ij} =
 p_j(\bm{x}_i)$.
 
 \subsection*{Radial Basis Function Interpolation with Boundary Conditions}
@@ -654,7 +844,7 @@ operator $\mathcal{B}_\mathcal{H}$:
 where $\mathcal{B}_\mathcal{H}$ is the homogeneous part of the boundary
 condition and $\bar{f}$ is a known function along $\Gamma$.
 
-The most common \gls{bc}s encountered in fluid flow and heat transfer problems
+The most common \glspl{bc} encountered in fluid flow and heat transfer problems
 are:
 \begin{itemize}
 	\item \textbf{Dirichlet}: $u = g$
@@ -665,15 +855,15 @@ are:
 \end{itemize}
 where $\bm{n}$ denotes the outward unit normal vector.
 
-\subsection*{Radial Basis Function-generated Finite Difference}
+\subsection*{Radial Basis Function-generated Hermite Interpolation-based Finite Difference}
 While standard collocation (Kansa's method) is widely used, it often results in
 non-symmetric and potentially singular interpolation matrices. To overcome
-this, the \gls{rbfhfd} scheme \cite{fasshauer, rbfStencils} is employed. This
-approach incorporates the differential operators directly into the basis
-functions, ensuring that the resulting global coefficient matrix remains
+this, the \gls{rbfhfd} scheme \cite{fasshauer, rbfStencils} is employed in this
+thesis. This approach incorporates the differential operators directly into the
+basis functions, ensuring that the resulting global coefficient matrix remains
 symmetric and non-singular.
 
-Consider the \gls{pde} $\mathcal{L}u = f$ in $\Omega$ with \gls{bc}s
+Consider the \gls{pde} $\mathcal{L}u = f$ in $\Omega$ with \glspl{bc}
 $\mathcal{B}u = g$ on $\Gamma$. The collocation conditions are defined as:
 \begin{equation}
 	\begin{cases}
@@ -693,14 +883,15 @@ The Hermite-augmented trial function is expressed as:
 \end{equation}
 where $\mathcal{L}_2$ and $\mathcal{B}_2$ indicate the operators acting on the
 second argument (the node centers). By imposing the polynomial orthogonality
-conditions, we obtain the global linear system:
+conditions, we obtain the linear system:
+
 \begin{equation}
 	\begin{pmatrix}
 		\bm{\mathcal{L}}_1 \bm{\mathcal{L}}_2 \bm{\Phi}_{I,I} & \bm{\mathcal{L}}_1
-			\bm{\mathcal{B}}_2 \bm{\Phi}_{I,B} & \bm{\mathcal{L}} \bm{P}_I \\
+			\bm{\mathcal{B}}_2 \bm{\Phi}_{I,B} & \bm{\mathcal{L}} \mathcal{P}_I \\
 		\bm{\mathcal{B}}_1 \bm{\mathcal{L}}_2 \bm{\Phi}_{B,I} & \bm{\mathcal{B}}_1
-			\bm{\mathcal{B}}_2 \bm{\Phi}_{B,B} & \bm{\mathcal{B}} \bm{P}_B \\
-		(\bm{\mathcal{L}} \bm{P}_I)^T & (\bm{\mathcal{B}} \bm{P}_B)^T & \bm{0}
+			\bm{\mathcal{B}}_2 \bm{\Phi}_{B,B} & \bm{\mathcal{B}} \mathcal{P}_B \\
+		(\bm{\mathcal{L}} \mathcal{P}_I)^T & (\bm{\mathcal{B}} \mathcal{P}_B)^T & \bm{0}
 	\end{pmatrix}
 	\begin{pmatrix}
 		\bm{\alpha}_I \\
@@ -714,6 +905,7 @@ conditions, we obtain the global linear system:
 		\bm{0}
 	\end{pmatrix}
 \end{equation}
+
 Again, the subscripts $I$ and $B$ denote internal and boundary node sets,
 respectively. The notation $\bm{\mathcal{L}}_1 \bm{\mathcal{L}}_2
 \bm{\Phi}_{I,I}$ represents the block matrix where the operators are applied to
@@ -728,40 +920,156 @@ degree'' of asymmetry.
 required at the nodes only, without any connectivity information or integration
 requirement \cite{rbffd}.
 
+I would conclude by emphasizing that \gls{rbffd} produces large, sparse systems
+where the computational cost motivates scalable iterative solvers and,
+ultimately, the distributed \gls{amg} implementation developed in this thesis.
+
 \section{Iterative Solvers and Preconditioning}
-Standard iterative methods, such as the \gls{bicgstab} method, are frequently
-employed for the non-symmetric systems arising from \gls{cfd} applications.
-However, as the number of unknowns reaches the order of millions, the condition
-number of the coefficient matrix $\bm{A}$ often degrades, leading to slow
-convergence or stagnation.
 
-To mitigate this, preconditioning is applied to transform the system into a
-more ``tractable'' form, such as $\bm{M}^{-1}\bm{A}\bm{u} = \bm{M}^{-1}\bm{f}$.
-Common choices include \gls{ilu} factorization; however,
-\gls{ilu}-preconditioned Krylov methods often exhibit a convergence rate that
-depends on the problem size $N$, making them poorly suited for extreme-scale
-parallel computing.
+For large-scale sparse linear systems where direct factorization methods become
+computationally intractable due to $O(N^3)$ algorithmic complexity and heavy
+memory scaling, iterative Krylov subspace methods offer a highly scalable
+alternative. These techniques, which include the \gls{cg} method for symmetric
+positive-definite systems and \gls{gmres} or \gls{bicgstab} for non-symmetric
+systems, project the original high-dimensional problem onto a low-dimensional
+subspace spanned by successive matrix-vector products of the system matrix and
+the initial residual vector. Krylov subspace methods are mathematically elegant
+because they rely primarily on sparse matrix-vector multiplications, which
+natively exploit the sparse topological structures of modern numerical
+discretizations without altering the underlying sparsity pattern of the
+operators.
 
-\subsection*{Algebraic Multigrid}
+Despite their computational efficiency per iteration, the convergence rate of
+Krylov subspace methods is tightly bound to the spectral properties and the
+condition number of the coefficient matrix. As the grid or node cloud
+resolution increases to resolve multi-scale physical phenomena, the matrix
+conditioning typically degrades, leading to slow convergence, numerical
+stagnation, or failure to resolve low-frequency error components. To mitigate
+this degradation, preconditioning is applied to transform the original linear
+system $\bm{Au} = \bm{f}$ into a spectral equivalent form, such as
+$\bm{M}^{-1}\bm{A}\bm{u} = \bm{M}^{-1}\bm{f}$, where $\bm{M}$ is the
+preconditioning operator. The primary objective of the preconditioner is to
+cluster the eigenvalues of the system matrix around unity and lower the
+effective condition number, thereby dramatically accelerating the convergence
+of the outer Krylov solver. Common algebraic preconditioning choices include
+classical \gls{ilu} factorizations; however, because their convergence profiles
+often degrade as the global problem size expands, coupling Krylov subspace
+methods with advanced multilevel operators like \gls{amg} has become the modern
+standard for achieving optimal, problem-size-independent solution throughput in
+extreme-scale parallel computing.
+
+\gls{amg} addresses this by constructing a hierarchy of coarser representations
+of the system \cite{xu2016algebraicmultigridmethods}. By performing corrections
+across multiple scales, \gls{amg} ensures that error components at all
+frequencies are attenuated effectively, ideally leading to $O(N)$ algorithmic
+complexity. In the context of meshless methods, where a geometric grid
+hierarchy does not exist, \gls{amg} is particularly well-suited as it
+constructs the hierarchy based solely on the algebraic entries of the
+coefficient matrix.
+
+\section{Smoothing Operators}
+
+Smoothers are one of the key component of the \gls{amg} cycle. Their role is to
+eliminate high-frequency error components that cannot be captured by the
+coarse-grid correction, like shown in Figure~\ref{fig:osci}.
+
+\begin{figure}[tbp]
+	\includegraphics[width=\linewidth, trim={5cm 17cm 5cm 4cm}, clip]{images/tutorial_with_corrections.pdf}
+	\caption{Wave with wavenumber $k=4$ on $\Omega^h$ ($n=12$ points) pojected
+		onto $\Omega^{2h}$. The coarse grid ``sees'' a wave that is more oscillatory
+		on the coarse grid than on the fine grid \cite{mgtutorial}}
+	\label{fig:osci}
+\end{figure}
+
+It is well known that point-wise Jacobi smoothers and point-wise \gls{gs}
+smoothers with lexicographic or multicolor ordering of the grid points are
+suited for scalar equations of second order with dominating diffusion and
+isotropic diffusion parameters or for linear elasticity problems with a
+Poisson's ratio which is not too close to $0.5$ \cite{Jung}. In general, the
+\gls{gs} type smoothers lead to a faster convergence of the \gls{mg}
+algorithm than the application of the damped Jacobi smoother. Furthermore, the
+determination of an appropriate relaxation parameter for the damped Jacobi
+iteration requires some additional computational work. The question arises
+whether point-wise \gls{gs} smoothers can be parallelized as efficient as
+smoothers of Jacobi type. Point-wise \gls{gs} smoothers with multicolor
+ordering of the nodes can be parallelized very well for problems on structured
+or block structured grids, but their application to problems on unstructured
+grids is not trivial. 
+
+\subsection*{Jacobi Method}
+The Jacobi method is an ``embarrassingly parallel'' iterative algorithm. Given
+the system $\bm{Ax} = \bm{b}$, we decompose $\bm{A}$ into its diagonal
+$\bm{D}$, and strictly lower and upper triangular parts $\bm{L}$ and $\bm{U}$,
+such that $\bm{A} = \bm{D} + \bm{L} + \bm{U}$. The iteration is defined as:
+\begin{equation}
+	\bm{x}^{(k+1)} = \bm{D}^{-1} \left( \bm{b} - (\bm{L} + \bm{U}) \bm{x}^{(k)}
+	\right)
+\end{equation}
+Or in weighted form (damped Jacobi) with weight $\omega$:
+\begin{equation}
+	\bm{x}^{(k+1)} = (1-\omega)\bm{x}^{(k)} + \omega \bm{D}^{-1} \left( \bm{b} -
+	(\bm{L} + \bm{U}) \bm{x}^{(k)} \right)
+\end{equation}
+
+The component-wise formula is:
+\begin{equation}
+	x_i^{(k+1)} = \frac{1}{a_{ii}} \left( b_i - \sum_{j \neq i} a_{ij} x_j^{(k)}
+	\right)
+\end{equation}
+
+The primary advantage of Jacobi in a distributed setting is that $x_i^{(k+1)}$
+depends only on values from the previous iteration, allowing all nodes to
+compute their local updates simultaneously without intra-iteration
+dependencies.
+
+\subsection*{Gauss-Seidel Method}
+The \gls{gs} method typically provides faster convergence than Jacobi. It
+uses the most recently updated values immediately:
+\begin{equation}
+	\label{eq:gs}
+	\bm{L} \bm{x}^{(k+1)} = \bm{b} - \bm{U} \bm{x}^{(k)}
+\end{equation}
+
+The element-based update is:
+\begin{equation}
+	x_i^{(k+1)} = \frac{1}{a_{ii}} \left( b_i - \sum_{j=1}^{i-1} a_{ij}
+	x_j^{(k+1)} - \sum_{j=i+1}^{n} a_{ij} x_j^{(k)} \right)
+\end{equation}
+
+While efficient sequentially, \gls{gs} is inherently recursive. In a
+parallel context on unstructured grids, this requires sophisticated coloring
+algorithms to identify sets of independent nodes that can be updated in
+parallel.
+
+In this thesis, the trade-off between the superior smoothing of \gls{gs}
+and the straightforward parallel scalability of weighted Jacobi is a key point
+of analysis.
+
+\section{Algebraic Multigrid}
+
 \gls{mg} methods provide an $O(N)$ algorithmic complexity by treating different
-error scales through a hierarchy of discretizations\cite{mcCormick}. The
+error scales through a hierarchy of discretizations \cite{mcCormick}. The
 fundamental observation is that standard relaxation methods (smoothers), such
 as \gls{gs} effectively eliminate high-frequency (oscillatory) error
 components but are inefficient against low-frequency (smooth) components.
 
-The \gls{mg} approach eliminates smooth errors by projecting the residual onto a
-coarser representation of the problem, where the smooth error appears
-oscillatory and can be effectively reduced by relaxation. While \gls{gmg}
-relies on predefined nested grids, \gls{amg} constructs the hierarchy and the
-transfer operators (prolongation $\bm{P}$ and restriction $\bm{R}$) directly
-from the matrix entries of $\bm{A}$, making it ideal for the unstructured
-matrices produced by meshless methods \cite{multigrid}.
+The \gls{mg} approach eliminates smooth errors by projecting the residual onto
+a coarser representation of the problem, where the smooth error appears
+oscillatory and can be effectively reduced by relaxation; the coarsening
+procedure can be observed in Figure~\ref{fig:hierarchy} where the fine level
+problem on the grid to the left is mapped to mathematical spaces of smaller
+size using an interpolant. While \gls{gmg} relies on predefined nested grids,
+\gls{amg} constructs the hierarchy and the transfer operators (prolongation
+$\mathcal{P}$ and restriction $\mathcal{R}$) directly from the matrix entries
+of $\bm{A}$, making it ideal for the unstructured matrices produced by meshless
+methods \cite{multigrid}.
 
-\begin{figure}[htbp]
+\begin{figure}[bp]
 	\includegraphics[width=\linewidth]{images/amg_sparsity_hierarchy.pdf}
 	\caption{Example of discretization over 4 levels. The first level (fine)
 		contains the original problem, the subsequent coarser levels have reduced
 		size}
+	\label{fig:hierarchy}
 \end{figure}
 
 An \gls{amg} cycle consists of the following phases:
@@ -771,12 +1079,40 @@ An \gls{amg} cycle consists of the following phases:
 	\item \textbf{Residual Computation}: Calculating $\bm{r} = \bm{f} -
 		\bm{A}\bm{u}$.
 	\item \textbf{Restriction}: Mapping the residual to a coarser level:
-		$\bm{r}_\text{coarse} = \bm{R}\bm{r}$.
+		$\bm{r}_\text{coarse} = \mathcal{R}\bm{r}$.
 	\item \textbf{Coarse Grid Correction}: Solving the error equation
 		$\bm{A}_\text{coarse}\bm{e} = \bm{r}_\text{coarse}$ (recursively).
 	\item \textbf{Prolongation}: Interpolating the correction back: $\bm{u} =
-		\bm{u} + \bm{P}\bm{e}$.
+		\bm{u} + \mathcal{P}\bm{e}$.
 \end{itemize}
+
+The V-cycle procedure is formalized in Algorithm \ref{alg:pmg}. In this
+notation, $l$ represents the current hierarchy level, where $l=1$ denotes the
+finest discretization. The preconditioner is thus initialized as
+$\text{AMG}(\{\bm{A}^1, \bm{p}^1\}, \bm{u}, \bm{f}, 1)$.
+
+\begin{algorithm}
+\caption{V-cycle}
+\label{alg:pmg}
+\textsc{
+\begin{algorithmic}[1]
+ \Function{AMG}{$\{\bm{A}^j, \mathcal{P}^j\}, \bm{u}, \bm{f}, l$}
+	 \If{$l == \text{CoarseLevel}$}
+		 \State $\bm{u} \gets \text{Solve}(\bm{A}^l \cdot \bm{u} = \bm{f})$
+	 \Else
+		 \State $\tilde{\bm{u}} \gets \text{Smooth}(\bm{A}^l, \bm{u}, \bm{f})$
+		 \State $\bm{d} \gets \bm{f} - \bm{A}^l \cdot \tilde{\bm{u}}$
+		 \State $\bm{d}_H \gets (\mathcal{P}^l)^T \cdot \bm{d}$
+		 \State $\bm{m} \gets \bm{0}$
+		 \State $\bm{m} \gets \text{AMG}(\{\bm{A}^j, \mathcal{P}^j\}, \bm{m}, \bm{d}_H, l+1)$
+		 \State $\bm{m} \gets \mathcal{P}^l \cdot \bm{m}$
+		 \State $\hat{\bm{u}} \gets \tilde{\bm{u}} + \bm{m}$
+		 \State $\bm{u} \gets \text{Smooth}(\bm{A}^l, \hat{\bm{u}}, \bm{f})$
+	 \EndIf
+ \EndFunction
+\end{algorithmic}
+}
+\end{algorithm}
 
 The efficiency of the solver depends on the recursion strategy, categorized
 into different cycle types:
@@ -790,7 +1126,7 @@ into different cycle types:
 		``flexible'' recursive structure.
 \end{enumerate}
 
-In 3D domains, the overhead of F and W cycles relative to the V-cycle is
+In three-dimensional domains, the overhead of F and W cycles relative to the V-cycle is
 approximately $64\%$ and $75\%$, respectively. However, the superior
 convergence rate per iteration often justifies the increased cost per cycle in
 complex \gls{cfd} scenarios.
@@ -798,7 +1134,7 @@ complex \gls{cfd} scenarios.
 \gls{amg} is divided into two distinct functional stages:
 \begin{enumerate}
 	\item \textbf{Setup Phase}: The recursive construction of coarser matrices
-		$\bm{A}_k$ and transfer operators $\bm{P}_k, \bm{R}_k$. This is
+		$\bm{A}_k$ and transfer operators $\mathcal{P}_k, \mathcal{R}_k$. This is
 		computationally intensive and involves graph-based coarsening algorithms.
 	\item \textbf{Solve Phase}: The execution of the multi-level cycles described
 		above.
@@ -815,21 +1151,22 @@ involves:
 		$\Omega_C$ is a maximal independent set where coarse nodes represent the
 		``strength of connection'' in the matrix $\bm{A}$.
 	\item \textbf{Transfer Operators}: Defining the prolongation operator
-		$\bm{P}$ (interpolating from $H \to h$) and the restriction operator
-		$\bm{R}$ (projecting from $h \to H$). In this work, we typically assume
-		$\bm{R} = \bm{P}^T$ to maintain symmetry.
+		$\mathcal{P}$ (interpolating from $H \to h$) and the restriction operator
+		$\mathcal{R}$ (projecting from $h \to H$). In this work, we typically assume
+		$\mathcal{R} = \mathcal{P}^T$ to maintain symmetry.
 \end{enumerate}
 
-\subsection*{Algebraic Multigrid}
-Any multigrid cycle iteration is performed on a hierarchy of grids and hence it
-can be coded using recursion. Since the function calls itself with smaller
-sized (coarser) parameters, the coarsest grid is where the recursion stops.
-
-As in \gls{gmg}, the basic idea in \gls{amg} is to reduce high and low
-frequency components of the error by the efficient interplay of smoothing and
-coarse grid correction, respectively \cite{parallelAMG}. In \gls{amg}, both the
-matrix hierarchy and the prolongation operators are constructed just from the
-coefficient matrix $\bm{A}$. 
+\section*{Summary}
+Meshless methods such as \gls{rbffd} provide a flexible framework for
+discrediting \glspl{pde} on complex geometries, producing large, sparse linear
+systems. Due to their size and sparsity, direct solvers become impractical for
+large-scale simulations, motivating the use of iterative Krylov methods. Their
+convergence, however, depends strongly on the quality of the preconditioner.
+\gls{amg} addresses this challenge by constructing a multilevel hierarchy
+directly from the system matrix, making it particularly suitable for the
+meshless discretizations considered in this thesis. The next chapter build on
+these theoretical foundations to describe the design and implementation of the
+proposed distributed-memory \gls{amg} solver. 
 
 \chapter{Methodology}
 
@@ -838,8 +1175,7 @@ computational bottlenecks associated with large-scale \gls{rbffd}
 discretizations. The primary objective is to develop a scalable, parallel
 \gls{amg} solver capable of handling unstructured sparse systems on
 distributed-memory architectures. The discussion spans from the choice of the
-programming environment to the algorithmic specifics of the multilevel cycle
-and smoothing operations.
+programming environment to the algorithmic specifics of the multilevel cycle.
 
 \section{Development Environment}
 \subsection*{The Julia Language}
@@ -852,7 +1188,7 @@ in scientific computing.
 
 Key features of Julia that facilitate this work include:
 \begin{itemize}
-	\item \textbf{Just-In-Time (JIT) Compilation}: Leveraging the \gls{llvm}
+\item \textbf{\gls{jit} Compilation}: Leveraging the \gls{llvm}
 		compiler framework, Julia generates optimized machine code at runtime,
 		achieving performance competitive with statically compiled languages.
 	\item \textbf{Multiple Dispatch}: A core paradigm where function behavior is
@@ -927,7 +1263,7 @@ libraries) that link against \gls{mpi}.
 
 \section{Algorithmic Implementation Strategy}
 
-The discretization of \gls{pde}s using \gls{rbffd} results in a linear system
+The discretization of \glspl{pde} using \gls{rbffd} results in a linear system
 $\bm{A}\bm{u} = \bm{f}$, where $\bm{A}$ is an unstructured sparse matrix.
 Unlike \gls{gmg}, which requires a nested sequence of physical meshes,
 \gls{amg} is employed here because it constructs the multilevel hierarchy based
@@ -937,13 +1273,13 @@ One other reason for which \gls{amg} is a key aspect in this meshless approach,
 is that it allows to achieve a convergence acceleration that is affected only
 marginally by the size of the problem, while other methods become unusable as
 the problem size increases.  To address problems of even bigger size, spanning
-hundreds of millions of \gls{dof}s, parallel computers are required to achieve
+hundreds of millions of \glspl{dof}, parallel computers are required to achieve
 further speedups and contain resource usage. By leveraging \gls{hpc} clusters
 it is possible to tackle even such kind of problems. Distributed memory
 computers, e.g. computer clusters, are of special practical interest because of
 the availability and the low cost.  While serial \gls{amg} solvers can handle
-systems with several millions of \gls{dof}s, the memory and time requirements
-for larger problems (hundreds of millions of \gls{dof}s) necessitate a
+systems with several millions of \glspl{dof}, the memory and time requirements
+for larger problems (hundreds of millions of \glspl{dof}) necessitate a
 distributed-memory approach. In this paradigm, the problem is partitioned
 across multiple nodes in an \gls{hpc} cluster. 
 
@@ -966,75 +1302,6 @@ al. \cite{zamolo} and focuses on the following:
 		during the smoothing and residual computation steps.
 \end{itemize}
 
-\section{Smoothing Operators}
-
-Smoothers are one of the key component of the \gls{amg} cycle. Their role is to
-eliminate high-frequency error components that cannot be captured by the
-coarse-grid correction.
-
-It is well known that point-wise Jacobi smoothers and point-wise \gls{gs}
-smoothers with lexicographic or multicolor ordering of the grid points are
-suited for scalar equations of second order with dominating diffusion and
-isotropic diffusion parameters or for linear elasticity problems with a
-Poisson's ratio which is not too close to $0.5$ \cite{Jung}. In general, the
-\gls{gs} type smoothers lead to a faster convergence of the \gls{mg}
-algorithm than the application of the damped Jacobi smoother. Furthermore, the
-determination of an appropriate relaxation parameter for the damped Jacobi
-iteration requires some additional computational work. The question arises
-whether point-wise \gls{gs} smoothers can be parallelized as efficient as
-smoothers of Jacobi type. Point-wise \gls{gs} smoothers with multicolor
-ordering of the nodes can be parallelized very well for problems on structured
-or block structured grids, but their application to problems on unstructured
-grids is not trivial. 
-
-\subsection*{Jacobi Method}
-The Jacobi method is an ``embarrassingly parallel'' iterative algorithm. Given
-the system $\bm{Ax} = \bm{b}$, we decompose $\bm{A}$ into its diagonal
-$\bm{D}$, and strictly lower and upper triangular parts $\bm{L}$ and $\bm{U}$,
-such that $\bm{A} = \bm{D} + \bm{L} + \bm{U}$. The iteration is defined as:
-\begin{equation}
-	\bm{x}^{(k+1)} = \bm{D}^{-1} \left( \bm{b} - (\bm{L} + \bm{U}) \bm{x}^{(k)}
-	\right)
-\end{equation}
-Or in weighted form (damped Jacobi) with weight $\omega$:
-\begin{equation}
-	\bm{x}^{(k+1)} = (1-\omega)\bm{x}^{(k)} + \omega \bm{D}^{-1} \left( \bm{b} -
-	(\bm{L} + \bm{U}) \bm{x}^{(k)} \right)
-\end{equation}
-
-The component-wise formula is:
-\begin{equation}
-	x_i^{(k+1)} = \frac{1}{a_{ii}} \left( b_i - \sum_{j \neq i} a_{ij} x_j^{(k)}
-	\right)
-\end{equation}
-
-The primary advantage of Jacobi in a distributed setting is that $x_i^{(k+1)}$
-depends only on values from the previous iteration, allowing all nodes to
-compute their local updates simultaneously without intra-iteration
-dependencies.
-
-\subsection*{Gauss-Seidel Method}
-The \gls{gs} method typically provides faster convergence than Jacobi. It
-uses the most recently updated values immediately:
-\begin{equation}
-	\bm{L} \bm{x}^{(k+1)} = \bm{b} - \bm{U} \bm{x}^{(k)}
-\end{equation}
-
-The element-based update is:
-\begin{equation}
-	x_i^{(k+1)} = \frac{1}{a_{ii}} \left( b_i - \sum_{j=1}^{i-1} a_{ij}
-	x_j^{(k+1)} - \sum_{j=i+1}^{n} a_{ij} x_j^{(k)} \right)
-\end{equation}
-
-While efficient sequentially, \gls{gs} is inherently recursive. In a
-parallel context on unstructured grids, this requires sophisticated coloring
-algorithms to identify sets of independent nodes that can be updated in
-parallel.
-
-In this thesis, the trade-off between the superior smoothing of \gls{gs}
-and the straightforward parallel scalability of weighted Jacobi is a key point
-of analysis.
-
 \section*{Methodological Summary}
 The methodology focuses on a ``trial and error'' implementation phase where the
 Julia-based parallel solver is benchmarked against established serial results.
@@ -1045,6 +1312,23 @@ strategy and the chosen smoother (Jacobi vs. Parallel \gls{gs}) forms the
 core of the experimental investigation presented in the following chapters.
 
 \chapter{Implementation}
+
+Building upon the sequential \gls{amg} framework developed by Zamolo
+\cite{zamolo}, this work focuses on accelerating the solution phase of the
+multilevel cycle. A strategic decision was made to prioritize the
+parallelization of the solver over the setup phase. This approach is motivated
+by typical \gls{cfd} workflows, such as transient simulations or iterative
+design optimizations, where the coefficient matrix remains structurally static
+or evolves slowly, while the system must be solved repeatedly for varying load
+vectors (right-hand sides). 
+
+By distributing the multilevel hierarchy across multiple nodes once, the
+implementation allows for highly efficient, repetitive solves, leveraging the
+high-level productivity of Julia without sacrificing the performance required
+for large-scale engineering applications. This work serves as a foundational
+step toward a fully parallelized meshless \gls{cfd} pipeline, aiming to bridge
+the gap between academic meshless prototypes and state-of-the-art parallel
+solvers like \emph{BoomerAMG} \cite{boomeramg}.
 
 \section{Parallelization via Distributed.jl}
 The initial phase of development utilized the \texttt{Distributed.jl} package,
@@ -1127,12 +1411,16 @@ can be decomposed and distributed across the parallel topology exactly once
 during initialization. This upfront cost is effectively amortized over all
 subsequent V-cycle iterations.
 
-The foundational operators (namely the fine-grid coefficient matrix $\bm{A}$
-and the grid-transfer interpolants $\mathcal{P}$ and $\mathcal{R}$) are
-represented using the \gls{csc} format, natively supported by the Julia
-ecosystem via the \texttt{SparseArrays} package. Structurally, the
-\texttt{SparseMatrixCSC} layout represents a sparse matrix using three
-contiguous vectors:
+\begin{sloppypar}
+	The foundational operators (namely the fine-grid coefficient matrix $\bm{A}$
+	and the grid-transfer interpolants $\mathcal{P}$ and $\mathcal{R}$) are
+	represented using the \gls{csc} format, natively supported by the Julia
+	ecosystem via the \texttt{SparseArrays} package. Structurally, the
+	\texttt{SparseMatrixCSC} layout represents a sparse matrix using three
+	contiguous vectors:
+\end{sloppypar}
+
+
 \begin{itemize}
 	\item \texttt{nzval}: An array storing the non-zero numerical coefficients.
 	\item \texttt{rowval}: An array containing the row indices corresponding to
@@ -1198,48 +1486,21 @@ Three distinct parallelization strategies were implemented and compared:
 \end{enumerate}
 
 \subsection*{One-Dimensional Prototype and Domain Decomposition}
-The development of the parallel \gls{amg} framework was initially based on a 1D
-case study involving the Poisson equation; from a geometric perspective, this
-domain, $\Omega$, can be visualized as a line where nodes are uniformly
-distributed. In a one-dimensional domain, the \gls{fd} discretization utilizing
-a three-point stencil, with weights $(-1, 2, -1)$, generates a symmetric
-tridiagonal coefficient matrix. While 1D problems are of limited theoretical
-interest in fluid dynamics, they provide a transparent ``ground truth'' for
-validating the fundamental mechanics of the parallel solver, such as index
-mapping, data distribution, and halo synchronization.
+The development of the parallel \gls{amg} framework was initially based on a
+one-dimensional case study involving the Poisson equation; from a geometric
+perspective, this domain, $\Omega$, can be visualized as a line where nodes are
+uniformly distributed. In a one-dimensional domain, the \gls{fd} discretization
+utilizing a three-point stencil, with weights $(-1, 2, -1)$, generates a
+symmetric tridiagonal coefficient matrix. While one-dimensional problems are of
+limited theoretical interest in fluid dynamics, they provide a transparent
+``ground truth'' for validating the fundamental mechanics of the parallel
+solver, such as index mapping, data distribution, and halo synchronization.
 
-% The parallel V-cycle procedure is formalized in Algorithm \ref{alg:pmg}. In
-% this notation, $l$ represents the current hierarchy level, where $l=1$
-% denotes the finest discretization. The preconditioner is thus initialized as
-% $\text{PMG}(\{\bm{K}^1, \mathcal{B}^1\}, \bm{u}, \bm{f}, 1)$.
-% 
-% \begin{algorithm}
-% \caption{Parallel Multigrid V-cycle (PMG)}
-% \label{alg:pmg}
-% \begin{algorithmic}[1]
-%	 \Function{PMG}{$\{\bm{K}^j, \mathcal{B}^j\}, \bm{u}, \bm{f}, l$}
-%		 \If{$l == \text{CoarseLevel}$}
-%			 \State $\bm{u} \Leftarrow \text{Solve}(\bm{K}^l \cdot \bm{u} = \bm{f})$ \Comment{Direct or iterative coarse solve}
-%		 \Else
-%			 \State $\tilde{\bm{u}} \Leftarrow \text{Smooth}(\bm{K}^l, \bm{u}, \bm{f})$ \Comment{Pre-smoothing}
-%			 \State $\bm{d} \Leftarrow \bm{f} - \bm{K}^l \cdot \tilde{\bm{u}}$ \Comment{Residual computation}
-%			 \State $\bm{d}_H \Leftarrow (\mathcal{B}^l)^T \cdot \bm{d}$ \Comment{Restriction to coarse level}
-%			 \State $\bm{m} \leftarrow \bm{0}$ \Comment{Local initialization}
-%			 \State $\bm{m} \Leftarrow \text{PMG}(\{\bm{K}^j, \mathcal{B}^j\}, \bm{m}, \bm{d}_H, l+1)$ \Comment{Recursive call}
-%			 \State $\bm{m} \Leftarrow \mathcal{B}^l \cdot \bm{m}$ \Comment{Prolongation to fine level}
-%			 \State $\hat{\bm{u}} \leftarrow \tilde{\bm{u}} + \bm{m}$ \Comment{Coarse grid correction}
-%			 \State $\bm{u} \Leftarrow \text{Smooth}(\bm{K}^l, \hat{\bm{u}}, \bm{f})$ \Comment{Post-smoothing}
-%		 \EndIf
-%	 \EndFunction
-% \end{algorithmic}
-% \end{algorithm}
-% 
-% In Algorithm \ref{alg:pmg}, the double-lined arrow ($\Leftarrow$) denotes operations involving inter-process communication (e.g., MPI collectives or point-to-point transfers), whereas the single-line arrow ($\leftarrow$) signifies purely local computations. The \texttt{Smooth} function employs a parallel hybrid smoother: a block-Jacobi approach at the inter-processor level, combined with local Gauss-Seidel relaxations for the internal unknowns of each subdomain.
 
-From a geometric perspective, the 1D domain is partitioned by decomposing the
-linear segment into $P$ sub-intervals, each assigned to a parallel rank. In the
-algebraic setting, this corresponds to a row-wise distribution where each rank
-owns a contiguous subset of the global \gls{dof}s.
+From a geometric perspective, the one-dimensional domain is partitioned by
+decomposing the linear segment into $P$ sub-intervals, each assigned to a
+parallel rank. In the algebraic setting, this corresponds to a row-wise
+distribution where each rank owns a contiguous subset of the global \glspl{dof}.
 
 This decomposition strategy offers significant computational advantages:
 \begin{itemize}
@@ -1255,15 +1516,14 @@ This decomposition strategy offers significant computational advantages:
 		operations.
 \end{itemize}
 
-By establishing these mathematical foundations in the 1D case, the
-implementation provides a scalable blueprint for 2D and 3D problems. While the
-adjacency graphs in higher dimensions are more complex than the simple linear
-connectivity of 1D, the underlying logic of local row-ownership and
-asynchronous halo synchronization remains identical, ensuring a consistent path
-toward high-performance parallel execution.
+By establishing these mathematical foundations in the one-dimensional case, the
+implementation provides a scalable blueprint for two- and three-dimensional
+problems. While the adjacency graphs in higher dimensions are more complex than
+the simple linear connectivity of one-dimensional, the underlying logic of
+local row-ownership and asynchronous halo synchronization remains identical,
+ensuring a consistent path toward high-performance parallel execution.
 
 \subsection*{Parallel Sparse Matrix-Vector Multiplication}
-
 The efficiency of the parallel V-cycle is fundamentally tied to the performance
 of the sparse matrix-vector multiplication. The initial partitioning scheme is
 implemented via a contiguous row-wise distribution, where the global operator
@@ -1271,7 +1531,7 @@ $\bm{A}$ is divided into $P$ equally sized blocks of rows, and each block is
 assigned to a corresponding \gls{mpi} rank.
 
 The approach adopted follows the halo exchange paradigm. Halo nodes, also
-called ghost values, are remote \gls{dof}s that are owned by neighboring ranks
+called ghost values, are remote \glspl{dof} that are owned by neighboring ranks
 but are required for the local stencil computation. When performing the sparse
 matrix-vector multiplication algorithm, distributed operators may require to
 use a \gls{dof} belonging to another rank, which requires communication. To
@@ -1280,7 +1540,7 @@ local and global indexing systems:
 \begin{itemize}
 	\item \textbf{Local Indices}: These are local offsets relative to the memory
 		allocated on a specific rank, i.e. the local part of the operation vectors
-		($\bm{f}$ or $\bm{u}$) and the local operators ($\bm{A}_l$ and $\bm{R}_l$).
+		($\bm{f}$ or $\bm{u}$) and the local operators ($\bm{A}_l$ and $\mathcal{R}_l$).
 		They are used for high-speed local operations such as internal products and
 		sums.
 	\item \textbf{Global Indices}: These represent a unique identifier for each
@@ -1289,17 +1549,17 @@ local and global indexing systems:
 		$\bm{A}$ and are essential for identifying dependencies across subdomains.
 \end{itemize}
 
-During the setup phase, each rank identifies its ghost values.
-This is achieved by iterating the columns of the distributed operators; each
-nonzero element that lies outside the range assigned to this \gls{mpi} rank
-will become a ghost.  Simultaneously, the rank determines which of its locally
-owned unknowns must be transmitted to other processes. In the 1D prototype,
-this neighbor discovery is performed analytically; however, the framework is
-designed to be extensible to 2D and 3D problems where adjacency is determined
-via graph-based traversal of the sparse matrix structure. These ghost values
-are typically distributed on the subdomain borders; in the 1D case, since a
-three-point stencil is used, the total number of ghost \gls{dof}s is extremely
-limited. 
+During the setup phase, each rank identifies its ghost values.  This is
+achieved by iterating the columns of the distributed operators; each nonzero
+element that lies outside the range assigned to this \gls{mpi} rank will become
+a ghost.  Simultaneously, the rank determines which of its locally owned
+unknowns must be transmitted to other processes. In the one-dimensional
+prototype, this neighbor discovery is performed analytically; however, the
+framework is designed to be extensible to two- and three-dimensional problems
+where adjacency is determined via graph-based traversal of the sparse matrix
+structure. These ghost values are typically distributed on the subdomain
+borders; in the one-dimensional case, since a three-point stencil is used, the
+total number of ghost \glspl{dof} is extremely limited. 
 
 The exchange of ghost values is facilitated by associative data structures.
 Specifically, each rank maintains a dictionary. A dictionary is a
@@ -1315,14 +1575,17 @@ it needs and those that it owns and are required by other ranks.
 
 The construction of these communication mappings follows the following
 workflow:
-\begin{enumerate}
-	\item \textbf{Decomposition}: Slice the global operator and scatter the
-		resulting sub-matrices to their respective ranks.
-	\item \textbf{Dependency Identification}: Determine the set of required
-		remote global indices and mapping them to local buffer offsets.
-	\item \textbf{Map Generation}: Construct communication dictionaries and
-		pre-allocate contiguous \gls{mpi} buffers to ensure efficient data transfer.
-\end{enumerate}
+\begin{sloppypar}
+	\begin{enumerate}
+		\item \textbf{Decomposition}: Slice the global operator and scatter the
+			resulting sub-matrices to their respective ranks.
+		\item \textbf{Dependency Identification}: Determine the set of required
+			remote global indices and mapping them to local buffer offsets.
+		\item \textbf{Map Generation}: Construct communication dictionaries and
+			pre-allocate contiguous \gls{mpi} buffers to ensure efficient data transfer.
+	\end{enumerate}
+\end{sloppypar}
+
 
 Once the setup phase is complete, it is possible to perform the sparse
 matrix-vector multiplication procedure. To mask communication latency, the
@@ -1335,10 +1598,29 @@ The computation is divided into three distinct stages:
 	\item \textbf{Halo Exchange}: Simultaneously, a non-blocking \gls{mpi}
 		communication is initiated to fetch ghost values from neighbors.
 	\item \textbf{Interface Computation}: Once the ghost values are received, the
-		multiplication is completed for the \emph{interface nodes} (\gls{dof}s
+		multiplication is completed for the \emph{interface nodes} (\glspl{dof}
 		that lie on the subdomain boundary), incorporating the remote data into the
 		final result.
 \end{enumerate}
+
+Algorithm~\ref{alg:spmv} reports in more detail the procedure used to perform
+the sparse matrix-vector multiplication.
+
+\begin{algorithm}[htbp]
+	\texttt{\begin{algorithmic}[1]
+		\Procedure{spmvMul}{$\bm{M}_\text{local}$, $\bm{M}_\text{ghosts}$ $\bm{x}$}
+			\State asynchronousExchange($\bm{x}$)
+			\State $\bm{y}\gets \bm{M}_\text{local}\bm{x}$
+			\State synchronousUpdate($\bm{x}$)
+			\State $\bm{y} \gets \bm{y} + \bm{M}_\text{ghosts}\bm{x}$
+			\State\Return $\bm{y}$
+		\EndProcedure
+	\end{algorithmic}}
+	\caption{Sparse matrix-vector multiplication. The computation on the local
+	\glspl{dof} is used to mask the communication which happens asynchronously.
+	Once data is gathered the operation can conclude using ghost nodes.}
+	\label{alg:spmv}
+\end{algorithm}
 
 This strategy ensures that the processor remain active while data is in
 transit. By refining the partitioning scheme to minimize the surface-to-volume
@@ -1365,7 +1647,7 @@ The domain is partitioned into $P$ subdomains, each assigned to a specific
 \gls{mpi} rank. The smoothing operation is executed in two conceptual phases:
 \begin{enumerate}
 	\item \textbf{Local Relaxation}: Each rank performs a standard \gls{gs} sweep
-		on its locally owned \gls{dof}s. During this sweep, the algorithm uses the
+		on its locally owned \glspl{dof}. During this sweep, the algorithm uses the
 		most recent local values for internal connections. However, for connections
 		that cross subdomain boundaries, the rank utilizes ``lagging'' ghost
 		values, data obtained from neighboring ranks at the end of the previous
@@ -1373,9 +1655,50 @@ The domain is partitioned into $P$ subdomains, each assigned to a specific
 	\item \textbf{Global Synchronization}: Once the local sweeps are completed, a
 		halo exchange is triggered to update the ghost values across all ranks.
 	\item \textbf{Interface update}: A second sweep is performed for interface
-		\gls{dof}s using the updated ghosts, effectively performing a Jacobi-like
+		\glspl{dof} using the updated ghosts, effectively performing a Jacobi-like
 		transition at the interface boundaries.
 \end{enumerate}
+
+Algorithm~\ref{alg:smooth} presents the detailed algorithmic procedure for the
+parallel hybrid smoother implementation. The local operator matrix
+$\bm{M}_\text{local}$, the off-diagonal ghost matrix $\bm{M}_\text{ghosts}$,
+and the vector $\bm{d}_M$ correspond directly to the distributed algebraic
+structures derived from the splitting formulation in Equation~\ref{eq:gs}.
+Here, $\bm{d}_M$ encapsulates the precomputed inverse diagonal coefficients of
+the local block, enabling the relaxation scheme to efficiently execute the
+in-place residual updates across both internal nodes and shared process
+boundaries.
+
+\begin{algorithm}[htbp]
+	\texttt{\begin{algorithmic}[1]
+		\Procedure{Smooth}{$\bm{M}_\text{local}$, $\bm{M}_\text{ghosts}$, $\bm{u}$, $\bm{f}$, $\bm{d}_M$, $\bm{g}$}
+			\State $n\gets\text{localRows}\bm{M}_\text{local}$
+			\For{$\text{iter}\in 1:\text{nIter}$}
+				\State asynchronousExchange($\bm{u}$)
+				\For{$i\in 1:n$}
+					\State $s\gets 0$
+					\For{each row $j \in \text{column} i$}
+						\State $s\gets s+\bm{M}_\text{local}[i, j]\cdot \bm{u}[j]$
+					\EndFor
+				\State $\bm{u}[i]\gets s+\bm{d}_M[i] \cdot \bm{f}[i]$
+				\EndFor
+				\State synchronousUpdate($\bm{u}$)
+				\For{$i\in n:\text{size}(\bm{M}_\text{local}, 2)$}
+					\State $s\gets 0$
+					\For{each row $j \in \text{columns}(\bm{M}_\text{local}, i)$}
+					\State $s\gets s+\bm{M}_\text{local}[i, j]\cdot \bm{u}[j]$
+					\EndFor
+					\For{each row $j \in \text{columns}(\bm{M}_\text{ghosts}, i)$}
+						\State $s\gets s+\bm{M}_\text{ghosts}[i, j]\cdot \bm{g}[j]$
+					\EndFor
+					\State $\bm{u}[i]\gets s + \bm{d}_M[i] \cdot\bm{f}[i]$
+				\EndFor
+			\EndFor
+		\EndProcedure
+	\end{algorithmic}}
+	\caption{Hybrid \gls{gs} implementation. $\bm{M}_\text{local}$ contains the values local to the rank, while $\bm{M}_\text{ghosts}$ contains the references to ghost values. }
+	\label{alg:smooth}
+\end{algorithm}
 
 This hybrid approach introduces a mathematical trade-off. By using lagging
 values at the interfaces, the parallel smoother deviates from the global
@@ -1432,31 +1755,31 @@ choice strikes a practical balance between implementation complexity and the
 performance requirements of \gls{hpc} clusters, where the coarse-grid
 bottleneck is minimized by the high-speed interconnects.
 
-\subsection*{Initial Parallel Setup Strategy}
-The following algorithm describes the first iteration of the procedure used to
-construct the distributed multilevel hierarchy. In this iteration, the
-construction of the hierarchy is performed sequentially on a global scale, with
-the resulting operators being scattered across the communication network at
-each level.
-
-\begin{algorithmic}[1]
-	\Function{Setup}{}
-		\State $A_0 \gets \text{Initial stiffness matrix}$
-		\While{$\text{coarse\_condition}$} \Comment{Check if further coarsening is required}
-			\State $A_{local} \Leftarrow \text{scatter}(A)$ \Comment{Distribute current level operator}
-			\State $P \gets \text{get\_interpolant}(A)$ \Comment{Compute prolongation operator globally}
-			\State $P_{local} \Leftarrow \text{scatter}(P)$
-			\State $P^{T}_{local} \Leftarrow \text{scatter}(P^T)$
-			\State $\bm{o} \gets \text{compute\_mappings}(A)$ \Comment{Determine index and ghost-node maps}
-			\State \text{build\_level}($A_{local}, P_{local}, P^{T}_{local}, \bm{o}$) \Comment{Instantiate local level data}
-			\State $A \gets P^T \cdot A \cdot P$ \Comment{Compute coarse-grid operator (Galerkin projection)}
-			\If{$\neg \text{coarse\_condition}$}
-				\State $A_{coarse} \gets \text{lu}(A)$ \Comment{Pre-compute LU factorization for coarse solve}
-			\EndIf
-		\EndWhile
-		\State \Return \text{AMG\_data}(\text{levels}, $A_{coarse}$)
-	\EndFunction
-\end{algorithmic}
+% \subsection*{Initial Parallel Setup Strategy}
+% The following algorithm describes the first iteration of the procedure used to
+% construct the distributed multilevel hierarchy. In this iteration, the
+% construction of the hierarchy is performed sequentially on a global scale, with
+% the resulting operators being scattered across the communication network at
+% each level.
+% 
+% \begin{algorithmic}[1]
+% 	\Function{Setup}{}
+% 		\State $A_0 \gets \text{Initial stiffness matrix}$
+% 		\While{$\text{coarse\_condition}$} \Comment{Check if further coarsening is required}
+% 			\State $A_{local} \Leftarrow \text{scatter}(A)$ \Comment{Distribute current level operator}
+% 			\State $P \gets \text{get\_interpolant}(A)$ \Comment{Compute prolongation operator globally}
+% 			\State $P_{local} \Leftarrow \text{scatter}(P)$
+% 			\State $P^{T}_{local} \Leftarrow \text{scatter}(P^T)$
+% 			\State $\bm{o} \gets \text{compute\_mappings}(A)$ \Comment{Determine index and ghost-node maps}
+% 			\State \text{build\_level}($A_{local}, P_{local}, P^{T}_{local}, \bm{o}$) \Comment{Instantiate local level data}
+% 			\State $A \gets P^T \cdot A \cdot P$ \Comment{Compute coarse-grid operator (Galerkin projection)}
+% 			\If{$\neg \text{coarse\_condition}$}
+% 				\State $A_{coarse} \gets \text{lu}(A)$ \Comment{Pre-compute LU factorization for coarse solve}
+% 			\EndIf
+% 		\EndWhile
+% 		\State \Return \text{AMG\_data}(\text{levels}, $A_{coarse}$)
+% 	\EndFunction
+% \end{algorithmic}
 
 \section{Implementation Details}
 
@@ -1464,7 +1787,7 @@ The implementation of the parallel V-cycle has undergone several structural
 evolutions to address performance bottlenecks. The most significant
 optimizations are summarized as follows:
 \begin{itemize}
-	\item \textbf{Index Optimization}: Reordering of global and local \gls{dof}s
+	\item \textbf{Index Optimization}: Reordering of global and local \glspl{dof}
 		to eliminate the redundant computational overhead of constant
 		global-to-local index conversions during the smoothing and sparse
 		matrix-vector phases. 
@@ -1480,42 +1803,46 @@ optimizations are summarized as follows:
 
 \subsection*{Generalization to Multi-Dimensional Domains}
 
-To extend the parallel solver beyond the simplified 1D case, the implementation
-must transition toward a structurally agnostic approach. This requires
-generalizing the domain decomposition strategy and automating the construction
-of ghost-node mappings through active communication protocols during the setup
-phase. 
+To extend the parallel solver beyond the simplified one-dimensional case, the
+implementation must transition toward a structurally agnostic approach. This
+requires generalizing the domain decomposition strategy and automating the
+construction of ghost-node mappings through active communication protocols
+during the setup phase. 
 
 The generalized protocol for establishing distributed data structures can be
 summarized as follows:
-\begin{itemize}
-	\item \textbf{Ownership Distribution}: Each rank receives a global ownership
-		vector $\bm{o}$, which maps every \gls{dof} to its corresponding assigned
-		\gls{mpi} rank.
-	\item \textbf{Operator Localisation}: Each rank receives its local slice of
-		the algebraic operators ($\bm{A}$, $\bm{P}$, $\bm{R}$) based on the
-		row-ownership defined in $\bm{o}$.
-	\item \textbf{Ghost Identification}: For every nonzero in the local matrix
-		slice, the rank identifies column indices that are not locally owned. These
-		ghost IDs are associated with their respective owners using the global
-		vector $\bm{o}$.
-	\item \textbf{Communication Handshake}: \gls{mpi} ranks coordinate to
-		determine which locally owned nodes are required by remote processes.
-	\item \textbf{Map Construction}: Each rank builds a \texttt{sendmap} and a
-		\texttt{recvmap}. The \texttt{sendmap} defines the list of local IDs to be
-		transmitted to specific ranks, while the \texttt{recvmap} organizes the
-		buffers for incoming ghost values.
-\end{itemize}
+\begin{sloppypar}
+	\begin{itemize}
+		\item \textbf{Ownership Distribution}: Each rank receives a global ownership
+			vector $\bm{o}$, which maps every \gls{dof} to its corresponding assigned
+			\gls{mpi} rank.
+		\item \textbf{Operator Localization}: Each rank receives its local slice of
+			the algebraic operators ($\bm{A}$, $\mathcal{P}$, $\mathcal{R}$) based on the
+			row-ownership defined in $\bm{o}$.
+		\item \textbf{Ghost Identification}: For every nonzero in the local matrix
+			slice, the rank identifies column indices that are not locally owned. These
+			ghost IDs are associated with their respective owners using the global
+			vector $\bm{o}$.
+		\item \textbf{Communication Handshake}: \gls{mpi} ranks coordinate to
+			determine which locally owned nodes are required by remote processes.
+		\item \textbf{Map Construction}: Each rank builds a \texttt{sendmap} and a
+			\texttt{recvmap}. The \texttt{sendmap} defines the list of local IDs to be
+			transmitted to specific ranks, while the \texttt{recvmap} organizes the
+			buffers for incoming ghost values.
+	\end{itemize}
+\end{sloppypar}
+
 
 This approach ensures that the communication logic is independent of the
 physical dimensionality or the specific node distribution. However, achieving
-high parallel efficiency in 2D and 3D depends heavily on the quality of the
-partitioning scheme to minimize the size of the interface boundaries. In
-multi-dimensional domains, the topology of node connectivity is significantly
-more complex than in 1D. An arbitrary partitioning of a 2D or 3D grid can lead
-to a high surface-to-volume ratio, resulting in excessive communication
-overhead due to a large number of frontier nodes. To minimize the edge-cut and
-balance the computational load, this work utilizes METIS.
+high parallel efficiency in two- and three-dimensional depends heavily on the
+quality of the partitioning scheme to minimize the size of the interface
+boundaries. In multi-dimensional domains, the topology of node connectivity is
+significantly more complex than in one-dimensional. An arbitrary partitioning
+of a two- or three-dimensional grid can lead to a high surface-to-volume ratio,
+resulting in excessive communication overhead due to a large number of frontier
+nodes. To minimize the edge-cut and balance the computational load, this work
+utilizes METIS.
 
 \subsection*{Partitioning with METIS}
 METIS is a robust suite of serial programs designed for partitioning irregular
@@ -1535,8 +1862,8 @@ The workflow involves:
 
 Since the setup phase of this implementation is sequential, a ``top-down''
 approach is adopted: the root rank performs the partitioning, calculates the
-interpolants, and executes the Galerkin products ($\bm{A}_H = \bm{R} \cdot
-\bm{A}_h \cdot \bm{P}$) before scattering the resulting operators to the worker
+interpolants, and executes the Galerkin products ($\bm{A}_H = \mathcal{R} \cdot
+\bm{A}_h \cdot \mathcal{P}$) before scattering the resulting operators to the worker
 ranks. Consequently, the serial version of METIS is sufficient for this stage,
 bypassing the additional complexity of its parallel version: ParMETIS.
 
@@ -1553,14 +1880,6 @@ tends to aggregate small, fragmented domains. On a large number of processors,
 this behavior can effectively reduce the active participant count at the
 coarsest levels, thereby mitigating the communication bottlenecks typically
 associated with very small coarse-grid problems.
-
-%  \section{Performance Optimizations and Structural Refinements}
-%  To maximize the computational efficiency of the parallel solver and minimize
-%  the overhead associated with distributed memory management, several structural
-%  refinements were implemented. These occur during the setup phase and focus on
-%  three primary objectives: the elimination of global-to-local index mappings,
-%  the enhancement of memory locality to exploit cache hierarchies, and the
-%  implementation of branchless kernels for sparse matrix-vector multiplication.
 
 \subsection*{Index Optimization}
 As mentioned previously, multiple optimizations strategies were adopted to
@@ -1582,28 +1901,36 @@ The specific modifications performed are detailed below:
 		actual number of \gls{mpi} ranks $P$ (in order to minimize communication),
 		these subdomains are put back together so that it is possible to aggregate
 		the rows assigned to each rank in one single block, making the scattering
-		operation easier.
+		operation easier. In the central figure in Image~\ref{fig:amgpartition} the
+		rows of the matrix have been reordered according to the partitioning
+		scheme. Four blocks of can be identified, each representing a subdomain
+		which is assigned to a different \gls{mpi} rank.
 	\item \textbf{Symmetrical Reordering}: By sorting both rows \emph{and}
 		columns identically, the global-to-local index conversion is simplified.
 		Any column index $j$ that falls within the local range assigned to the rank
 		is automatically identified as locally owned, while indices outside this
-		range are immediately flagged as requiring a ghost value. This
-		transformation allows the solver to replace expensive dictionary lookups
-		with simple range-based logic.
+		range are immediately flagged as requiring a ghost value; it can be seen in
+		Image~\ref{fig:amgpartition}, where on the right, local \glspl{dof} appear
+		on the diagonal. This transformation allows the solver to replace expensive
+		dictionary lookups with simple range-based logic.
 	\item \textbf{Consistent Interpolation Mapping}: Since the prolongation
-		operator $\bm{P}$ is a linear operator derived from the connectivity of
+		operator $\mathcal{P}$ is a linear operator derived from the connectivity of
 		$\bm{A}$, it is computed directly from the reordered coefficient matrix.
 		This ensures that the algebraic hierarchy preserves the optimized
 		topological structure from the finest level down to the coarsest.
 	\item \textbf{Galerkin Projection Stability}: The Galerkin product $\bm{A}_H
-		= \bm{R}_h \cdot \bm{A}_h \cdot \bm{P}_h$ is computed using the row-sorted
+		= \mathcal{R}_h \cdot \bm{A}_h \cdot \mathcal{P}_h$ is computed using the row-sorted
 		interpolation matrix. The ownership vector for the coarser level,
-		$\bm{o}_H$, is derived from the sparsity pattern of $\bm{P}_H$ and used to
-		sort the coarse matrix $\bm{A}_H$ and the column space of $\bm{P}_H$ (and
-		equivalently, the row space of $\bm{R}_H$).
+		$\bm{o}_H$, is derived from the sparsity pattern of $\mathcal{P}_H$ and used to
+		sort the coarse matrix $\bm{A}_H$ and the column space of $\mathcal{P}_H$ (and
+		equivalently, the row space of $\mathcal{R}_H$).
 \end{itemize}
 
-%forse qui un'immagine ci starebbe bene
+\begin{figure}[htbp]
+	\includegraphics[width=\linewidth]{images/amg_matrix_reordering.pdf}
+	\caption{Reordering applied to a discretization for a partition over 4 subdomains}
+	\label{fig:amgpartition}
+\end{figure}
 
 The cumulative advantage of these global reordering operations is that during
 the iterative solve phase, the inner loops of the sparse matrix-vector and
@@ -1632,7 +1959,7 @@ it initiates asynchronous \gls{mpi} communication to fetch ghost values for the
 interface nodes.
 
 Furthermore, since this local permutation affects the global identity of the
-\gls{dof}s, it must be propagated through the hierarchy. The coarse-grid
+\glspl{dof}, it must be propagated through the hierarchy. The coarse-grid
 solver, managed by the root rank using the \texttt{UMFPACKLU} direct solver,
 receives a globally aggregated permutation vector $\bm{p}_g = [\bm{p}_1, \dots,
 \bm{p}_P]$. This is used to sort the coefficient matrix at the coarsest level
@@ -1660,48 +1987,71 @@ The decomposition process involves:
 		remote data is stored.
 \end{enumerate}
 
+\begin{algorithm}[htbp]
+	\caption{Matrix-block splitting algorithm}
+\texttt{
+	\begin{algorithmic}[1]
+		\Procedure{SeparateLocalFromGhosts}{$\bm{M}$, ghostMap, start, stop}
+			\State $\bm{M}_\text{local}\gets$ empty matrix
+			\State $\bm{M}_\text{ghosts}\gets$ empty matrix
+			\For{$i \in 1 \dots \text{cols}(\bm{M})$}
+				\For{each row $j \in$ column $i$}
+					\If{$j \in [\text{start}, \text{stop}]$}
+						\State $\bm{M}_\text{local}[i, j - start] \gets \bm{M}[i, j]$
+					\Else
+						\State $j_\text{ghost}\gets \text{ghostMap}[j]$
+						\State $\bm{M}_\text{ghosts}[i, j_\text{ghost}]\gets \bm{M}[i,j]$
+					\EndIf
+				\EndFor
+			\EndFor
+			\State\Return $\bm{M}_\text{local}, \bm{M}_\text{ghosts}$
+		\EndProcedure
+	\end{algorithmic}}
+\end{algorithm}
+
+
 This separation allows for a branchless sparse matrix-vector execution: a
 single, dense loop for local data followed by a targeted loop for boundary data
 once ghost exchanges are complete. This reduces CPU branch mispredictions and
 improves the \gls{ipc} throughput.
 
-\subsection*{Improved Setup}
-The refined setup procedure, incorporating all global and local reordering
-strategies, is detailed in the following algorithm:
+% \subsection*{Improved Setup}
+% The refined setup procedure, incorporating all global and local reordering
+% strategies, is detailed in the following algorithm:
+% 
+% \begin{algorithmic}[1]
+% 	\Function{Setup}{$\bm{A}$, $\bm{p}$}
+% 		\If{$|\omega|>$ CoarseGrid}
+% 			\State $\bm{A}^l\gets \bm{A}_h$
+% 			\State $\bm{A} \gets \bm{A}[\bm{p}, \bm{p}]$
+% 			\State $\bm{A}_l \gets \text{Scatter}(\bm{A})$
+% 			\State $\mathcal{P} \gets \text{Interpolate}(\bm{A})$ 
+% 			\State $\bm{A}_H \gets \mathcal{P}^T \cdot \bm{A} \cdot \mathcal{P}$
+% 			\State $\bm{o}_H \gets \text{Partition}(\bm{A})$
+% 			\State $\bm{p}_H \gets \text{Sortperm}(\bm{o})$
+% 			\State $\mathcal{P} \gets \mathcal{P}[\bm{p}, :]$
+% 			\State $\mathcal{P}^T \gets P^T[:, \bm{p}]$
+% 			\State $\bm{A}_H \gets \bm{A}_H[\bm{p}, \bm{p}]$ 
+% 			\State $P_l, P^T_l, A_{nl} \gets \text{scatter}(P, P^T, A_n)$ 
+% 			\State $\bm{p}_n \gets \text{interior\_permutation}(A_{nl})$
+% 			\State $\text{push}(\text{levels}, \text{AMG\_level\_MPI}(A_l, P_l, P^T_l, \bm{p}, \bm{p}_n))$
+% 			\State $\text{coarse\_condition} \gets \text{size}(A, 2) < 200$
+% 			\If{$\text{coarse\_condition}$}
+% 				\State $\bm{p}_g \gets \text{MPI.Gatherv}(\bm{p})$ 
+% 				\State $A \gets A[\bm{p}_g, \bm{p}_g]$
+% 				\State $A_{coarse\_sol} \gets \text{lu}(A)$ 
+% 			\Else
+% 				\State $A \gets A_n, \quad \bm{o} \gets \bm{o}_n, \quad \bm{o}_s \gets \bm{o}_{ns}$
+% 			\EndIf
+% 			\State $A_l \gets A_{nl}, \quad \bm{p} \gets \bm{p}_n$
+% 		\EndWhile
+% 		\State \Return $\text{AMG\_structure}(\text{levels}, A_{coarse\_sol})$
+% 	\EndFunction
+% \end{algorithmic}
 
-\begin{algorithmic}[1]
-	\Function{Setup}{$A$}
-		\State $\bm{o} \gets \text{Metis.partition}(\text{Metis.graph}(A))$
-		\State $\bm{o}_s \gets \text{sortperm}(\bm{o})$ \Comment{Generate global permutation}
-		\State $A \gets A[\bm{o}_s, \bm{o}_s]$
-		\State $A_l \gets \text{scatter}(A)$
-		\State $\bm{p} \gets \text{interior\_permutation}(A_l)$ \Comment{Identify local internal/interface nodes}
-		\State $A_{coarse\_sol} \gets \text{Nothing}$
-		\While{$\neg \text{coarse\_condition}$}
-			\State $P \gets \text{interpolate}(A)$ 
-			\State $A_n \gets P^T \cdot A \cdot P$
-			\State $\bm{o}_n \gets \text{compute\_ownership}(P^T, \bm{o}_s)$ \Comment{Propagate ownership to coarse level}
-			\State $\bm{o}_{ns} \gets \text{sortperm}(\bm{o}_n)$
-			\State $P \gets P[\bm{o}_{ns}, :], \quad P^T \gets P^T[:, \bm{o}_{ns}]$ \Comment{Align transfer operators}
-			\State $A_n \gets A_n[\bm{o}_{ns}, \bm{o}_{ns}]$ 
-			\State $P_l, P^T_l, A_{nl} \gets \text{scatter}(P, P^T, A_n)$ 
-			\State $\bm{p}_n \gets \text{interior\_permutation}(A_{nl})$
-			\State $\text{push}(\text{levels}, \text{AMG\_level\_MPI}(A_l, P_l, P^T_l, \bm{p}, \bm{p}_n))$
-			\State $\text{coarse\_condition} \gets \text{size}(A, 2) < 200$
-			\If{$\text{coarse\_condition}$}
-				\State $\bm{p}_g \gets \text{MPI.Gatherv}(\bm{p})$ 
-				\State $A \gets A[\bm{p}_g, \bm{p}_g]$
-				\State $A_{coarse\_sol} \gets \text{lu}(A)$ 
-			\Else
-				\State $A \gets A_n, \quad \bm{o} \gets \bm{o}_n, \quad \bm{o}_s \gets \bm{o}_{ns}$
-			\EndIf
-			\State $A_l \gets A_{nl}, \quad \bm{p} \gets \bm{p}_n$
-		\EndWhile
-		\State \Return $\text{AMG\_structure}(\text{levels}, A_{coarse\_sol})$
-	\EndFunction
-\end{algorithmic}
 
 \chapter{Experimental Results}
+\label{chap:four}
 
 This chapter presents the numerical verification and performance profiling of
 the proposed distributed-memory \gls{amg} framework implemented in Julia.
@@ -1902,7 +2252,36 @@ core to accelerate vectorized floating-point throughput. Across the allocated
 partition, the nodes are interconnected via a 10 Gbps Ethernet fabric,
 providing the network infrastructure for inter-node \gls{mpi} communications.
 
-\section{Benchmark Domains and Discretization Frameworks}
+Only for the comparison with \gls{hypre}, a different \gls{hpcc} has been
+utilized, belonging to Esteco S.p.A.  This cluster features high-density AMD
+hardware. The compute nodes within the utilized partition are designed around a
+dual-socket configuration housing two AMD EPYC 7413 processors based on the 7nm
+``Zen 3'' microarchitecture.
+
+Each processor integrates 24 physical cores per socket operating at a base
+clock frequency of 2.65 GHz, with a dynamic maximum boost frequency of 3.63
+GHz. Each socket mounts 2 processors each, for a total of 48 physical cores.
+The on-chip cache layout features independent 32 KB L1 data and instruction
+caches per core, a 512 KB L2 cache per core, and a massive 32 MB L3 cache pool
+per Core Complex, facilitating fast local data reuse for stencil operations.
+
+Crucially for memory-bound sparse matrix-vector multiplications and parallel
+smoothing kernels, the system topology is structured into 8 distinct \gls{numa}
+nodes. Under this arrangement, each \gls{numa} node directly governs 6 physical
+cores mapped to localized DDR4 memory channels.  While this architectural
+layout maximizes total memory bandwidth across the node, it introduces
+non-uniform latency penalties if \gls{mpi} processes are mapped poorly across
+cache boundaries.
+
+The processor architecture natively implements the x86\_64 instruction set with
+advanced vectorization support, including \gls{fma} and AVX2, allowing
+high-throughput vectorized floating-point operations. Network connectivity
+between nodes is backed by a high-speed interconnect fabric to sustain the
+point-to-point asynchronous halo exchanges mandated by the distributed
+multigrid solver. 
+
+\section{Benchmark Domains}
+
 Two distinct geometric domains are utilized to validate the scalability and
 robustness of the parallel \gls{amg} implementation. These domains are chosen
 to reflect varying degrees of algebraic complexity and architectural relevance
@@ -1944,11 +2323,14 @@ an explicit underlying physical mesh generation phase. Approximating the
 spatial second-order derivatives via a standard second-order central finite
 difference scheme yields a structured $9$-point stencil at any arbitrary
 interior grid coordinate $(i, j)$:
-\begin{multline}
-		-\Delta u_{i,j} \approx \frac{1}{h^2}(8u_{i,j} - u_{i+1,j} - u_{i-1,j} -
-		u_{i,j+1} - u_{i,j-1} - u_{i+1,j+1} \\
-		- u_{i+1,j-1}-u_{i-1,j+1}-u_{i-1,j-1})
-\end{multline}
+\begin{equation}
+		-\Delta u_{i,j} \approx \frac{1}{h^2}
+		\begin{bmatrix}
+			-1&-1&-1\\
+			-1&8 &-1\\
+			-1&-1&-1
+		\end{bmatrix}
+\end{equation}
 where $h = 1/(M+1)$ represents the uniform spatial grid spacing. Assuming $h=1$
 without loss of generality (with the corresponding scaling factor absorbed into
 the right-hand side vector $\bm{f}$), the stencil imposes a self-interaction
@@ -1999,7 +2381,7 @@ attributes:
 			error components that typically stall convergence in local relaxation
 			schemes are geometrically aligned with the spatial grid discretization.
 			This provides a rigorous test environment for the \gls{amg} restriction
-			($\bm{R}$) and prolongation ($\bm{P}$) operators, confirming the
+			($\mathcal{R}$) and prolongation ($\mathcal{P}$) operators, confirming the
 			mathematical efficacy of the coarse-grid correction loops.
 \end{enumerate}
 
@@ -2012,9 +2394,18 @@ bounded vertically by a solid floor  and a tunnel ceiling, as visible as in
 \ref{fig:airfoilnodes}
 
 \begin{figure}[htbp]
-	\includegraphics[width=\linewidth]{images/NACA_airfoil.png}
-	\caption{NACA airfoil 2D profile. Color indicates spacing between nodes}
-	\label{fig:airfoilnodes}
+	\begin{subfigure}[t]{\linewidth}
+		\includegraphics[width=\linewidth]{images/NACA_airfoil.png}
+	\caption{The whole domain: red points represent the
+						boundary. }	
+		\label{fig:airfoilnodes}
+	\end{subfigure}
+	\begin{subfigure}[t]{\textwidth}
+		\includegraphics[width=\linewidth]{images/NACA_closeup.png}
+		\caption{Wing profile detail: spacing is smaller near the
+		wing profile and is more spread out in the rest of the domain.}
+	\end{subfigure}
+	\caption{NACA airfoil domain $\Omega_N$}
 \end{figure}
 
 Integrated along the lower boundary of the channel is a symmetric, four-digit
@@ -2071,7 +2462,7 @@ implementation which are helpful to reduce computational time, but can become
 unnecessary burdens for the memory of the system. 
 
 To test the number of iterations required by the parallel \gls{amg} algorithm
-to bring the residual error down to $1\mathrm{e}{-8}$ a 10M NACA airfoil
+to bring the residual error down to $1e^{-8}$ a 10M NACA airfoil
 problem was instantiated and solved with random load vectors $\bm{f}$ for 100
 times. To ensure reproducibility and a fair comparison, the random number
 generator has been initialized in the same way before the serial test and the
@@ -2117,7 +2508,7 @@ idealized domain and an unstructured aerodynamic configuration.
 Initial validation benchmarks were conducted on a structured two-dimensional
 unit square domain discretized via a second-order central \gls{fd} 
 scheme. To evaluate the strong scalability limits of the parallel V-cycle, the
-total problem size was held invariant at $50 \times 10^6$ \gls{dof}s, allowing a
+total problem size was held invariant at $50 \times 10^6$ \glspl{dof}, allowing a
 clear evaluation of communication overhead as the parallel process topology
 expands.
 
@@ -2148,12 +2539,12 @@ presented instead of the mean, as it is highly agnostic to network outliers
 that skew the experiment's results toward artificially high computation times.
 
 The parallel weak scalability characteristics were evaluated by maintaining a
-constant workload allocation of approximately $1 \times 10^6$ \gls{dof}s per
+constant workload allocation of approximately $1 \times 10^6$ \glspl{dof} per
 active \gls{mpi}  process. 
 
 \generateAmgWeakPlot{data/weak_Laplace-Intel(R) Xeon(R) Gold 6140 CPU @
 2.30GHz.csv}{green}{Intel Xeon Gold}{bdirua}{Parallel V-cycle weak scaling
-speedup and performance envelope boundaries for the LD Laplacian System}
+speedup and performance envelope boundaries for the Laplacian System}
 
 As reported in Figure \ref{fig:weak_scaling_bdirua}, the V-cycle maintains a
 good degree of scalability with respect to the problem being solved. At 10
@@ -2164,7 +2555,7 @@ to 77.81\% at 30 ranks. Ultimately, efficiency settles at 55.96\% for 50 ranks.
 This overall downward trend comes to light as a consequence of the fact that
 only part of the \gls{amg} algorithm has been fully optimized for parallel
 execution at this point (namely, the V-cycle) leaving the setup phase largely
-unchanged. This impacts how the \gls{dof}s are scattered across ranks and what
+unchanged. This impacts how the \glspl{dof} are scattered across ranks and what
 strategies are adopted to perform the coarsening. Even so, this prototype
 demonstrates that for appropriately bounded workloads, it successfully supports
 a robust degree of parallelism.
@@ -2261,8 +2652,9 @@ guarantees that both the Julia and C implementations are constrained by the
 exact same network latency baseline. 
 
 The execution timing of a single V-cycle was measured on the $\Omega_a$ domain,
-representing the NACA airfoil profile ($50 \times 10^6$ points). The results of
-this performance benchmark are illustrated in Figure \ref{fig:juliavshypre}.
+representing the NACA airfoil profile ($21.89 \times 10^6$ points) over the
+cluster in Esteco. The results of this performance benchmark are illustrated in
+Figure \ref{fig:juliavshypre}.
 
 \generateTimingComparisonPlot{data/julia.csv}{data/hypre.csv}{juliavshypre}{Execution
 time comparison between the custom Julia \gls{amg} implementation and
@@ -2270,17 +2662,17 @@ time comparison between the custom Julia \gls{amg} implementation and
 \times 10^6$ points).}
 
 \subsection*{Performance Discrepancy Analysis}
-The empirical data reveals a massive execution time discrepancy between the two
-implementations. At 50 ranks, the Julia implementation completes a V-cycle in
-0.27 seconds, while BoomerAMG requires 15.89 seconds. This performance gap
-persists across the scaling limits: at the optimal 72-rank allocation, Julia
-peaks at 0.21 seconds compared to \gls{hypre}'s 10.61 seconds, and at 144
-ranks, the times diverge to 0.28 seconds and 21.45 seconds, respectively.
+The empirical data reveals a slight execution time discrepancy between the two
+implementations. At $48$ ranks, the Julia implementation fails due to an
+out-of-memory error, thus no data is available for that configuration of nodes.
+With $92$ parallel processes it completes a V-cycle in $0.3$ seconds, while
+BoomerAMG requires $0.32$ seconds. For $144$ parallel processes, this
+performance gap persists, with the Julia implementation requiring $0.19$
+seconds and BoomerAMG $0.22$ seconds. 
 
 While it is highly unusual for a managed language implementation to outperform
-an optimized C library by nearly two orders of magnitude, this extreme variance
-can be attributed to several compounding architectural and environmental
-factors:
+an optimized C library, this variance can be attributed to several compounding
+architectural and environmental factors:
 \begin{itemize}
 		\item \textbf{Algorithmic Weight and Global Synchronization:} BoomerAMG is
 			an exceptionally robust, monolithic framework designed to handle highly
@@ -2293,8 +2685,7 @@ factors:
 			overhead.
 		\item \textbf{Generic \gls{mpi} Penalties:} \gls{hypre}'s unstructured
 			communication patterns are historically tuned for bare-metal \gls{mpi}
-			implementations (such as Intel MPI or OpenMPI with specialized OFI/UCX
-			transport layers). Forcing BoomerAMG to route its thousands of complex,
+			implementations. Forcing BoomerAMG to route its thousands of complex,
 			point-to-point boundary exchanges through a generic \gls{jll} binary
 			wrapper severely bottlenecks its latency mitigation strategies. The Julia
 			implementation, heavily relying on bulk \texttt{Gather}/\texttt{Scatter}
@@ -2302,11 +2693,33 @@ factors:
 			abstraction.
 \end{itemize}
 
-Ultimately, while \gls{hypre} remains the more robust and versatile solver for
-general-purpose applications, this benchmark demonstrates that a heavily
-specialized, native Julia implementation can drastically outperform generalized
-C-wrappers when operating on specific \gls{rbffd} topologies under constrained
-cluster environments.
+Another result of this analysis regards the use of memory required for
+computation. From the reports of the cluster scheduler, Slurm \cite{slurm}, my
+Julia implementation and \gls{hypre}, required significant different amounts of
+memory. In the specific case of the $21.89\times 10^6$ \glspl{dof} NACA airfoil
+domain, my parallel Julia code required a variable amount of memory, ranging
+from $38$ GB up to $42$ GB of memory to perform the benchmarks, while
+\gls{hypre}'s only required about $11$ GB of memory. It should be noted that
+the amount of memory required for each test using the Julia \gls{amg}
+implementation, varied accordingly with the number of \gls{mpi} ranks, while
+the amount of memory used by \gls{hypre} was stable. From the Julia process
+perspective, the node which used the highest amount of memory in my
+implementation, required about $42$ GB of memory while for \gls{hypre} this
+number was only $21$ GB. The difference between the value registered by Slurm
+and Julia lie in the extremely short running time of \gls{hypre}'s setup and
+test times; Slurm's sampling rate for maximum \gls{rss} is not high enough to
+keep track of increases in memory usage lasting only for a couple seconds,
+therefore the big discrepancy.r
+
+Regarding the $196\%$ difference in terms of total memory usage, it should be
+noted that the Julia \gls{amg} code has been developed with the objective of
+being as fast as possible, like its serial counterpart. This difference lies in
+the fact that the Julia implementation has a serial setup and a master/worker
+structure, where one \gls{mpi} rank is tasked to distribute all the data to the
+other nodes and no real optimization has been performed in terms of memory
+usage. Code profiling will be necessary to address these limitations and find
+the most effective solution. On the other hand \gls{hypre} has a fully parallel
+setup, which distributes more evenly the amount of resources used.
 
 \chapter{Conclusions}
 
@@ -2314,7 +2727,7 @@ This thesis presented a distributed-memory implementation of the \gls{amg}
 algorithm tailored for meshless methods using \gls{rbffd} in the Julia
 programming language. This parallelization is a critical step in developing a
 fully scalable meshless solver, enabling the resolution of massive linear
-systems with tens of millions of \gls{dof}s.
+systems with tens of millions of \glspl{dof}.
 
 The developed parallel \gls{amg} framework is specifically designed to
 accelerate the solution of large-scale systems on \gls{hpcc}, leveraging the
@@ -2325,21 +2738,24 @@ significantly reduces the per-node memory footprint, adopting a distributed
 algebraic topology similar to industry-standard solver libraries such as
 \gls{hypre}.
 
-Extensive benchmarking against a native serial implementation demonstrated the
-solver's capability to effectively distribute the computational workload across
-multiple processors without incurring prohibitive communication overhead during
-the solve phase. As detailed in Chapter \ref{chap:four}, both strong and weak
-scalability analyses confirmed that the framework successfully parallelizes the
-V-cycle, yielding substantial performance gains across hundreds of distributed
-\gls{mpi} processes. The scalability analysis, both strong and weak, show that
-the implementation effectively manages to address problems of notable size on
-tens, even hundreds of processors; even though the results stray far off from
-ideal scalability, they still show that this portion of the work successfully
-manages to solve the problem at hand: parallelize the V-cycle. Since no real
-optimization has gone towards the setup phase, the consequences show in the
-results: despite the inherent $O(N)$ algorithmic complexity of \gls{amg}, the
-weak scaling metrics highlighted that further parallelization of the matrix
-setup phase is required to maintain constant efficiency as problem sizes grow.
+\begin{sloppypar}
+	Extensive benchmarking against a native serial implementation demonstrated
+	the solver's capability to effectively distribute the computational workload
+	across multiple processors without incurring prohibitive communication
+	overhead during the solve phase. As detailed in Chapter \ref{chap:four}, both
+	strong and weak scalability analyses confirmed that the framework
+	successfully parallelizes the V-cycle, yielding substantial performance gains
+	across hundreds of distributed \gls{mpi} processes. The scalability analysis,
+	both strong and weak, show that the implementation effectively manages to
+	address problems of notable size on tens, even hundreds of processors; even
+	though the results stray far off from ideal scalability, they still show that
+	this portion of the work successfully manages to solve the problem at hand:
+	parallelize the V-cycle. Since no real optimization has gone towards the
+	setup phase, the consequences show in the results: despite the inherent
+	$O(N)$ algorithmic complexity of \gls{amg}, the weak scaling metrics
+	highlighted that further parallelization of the matrix setup phase is
+	required to maintain constant efficiency as problem sizes grow.
+\end{sloppypar}
 
 Even with these structural limitations, the distributed implementation achieved
 a peak computational speedup of over 60x on 144 parallel processes across both
@@ -2351,12 +2767,10 @@ delayed boundary updates. However, the massive reduction in parallel execution
 time heavily outweighs this minor algorithmic penalty.
 
 Comparative analysis against \gls{hypre}'s BoomerAMG revealed that the
-specialized Julia implementation executes a single V-cycle in considerably less
-time, taking full advantage of the specific \gls{rbffd} matrix topology and
-avoiding the overhead of generalized \gls{mpi} abstractions. Conversely,
-\gls{hypre} demonstrated superior memory optimization, underscoring its
-maturity as a general-purpose solver, while validating the custom Julia code as
-a highly competitive, case-specific alternative.
+specialized Julia implementation executes a single V-cycle in slightly less
+time. Conversely, \gls{hypre} demonstrated superior memory optimization,
+underscoring its maturity as a general-purpose solver, while validating the
+custom Julia code as a highly competitive, case-specific alternative.
 
 \subsection*{Future Work}
 Future extensions of this work will focus heavily on the optimization of
@@ -2392,7 +2806,11 @@ high-performance numerical computing, demonstrating that specialized,
 modern-language implementations can actively compete in a field dominated by
 decades of established legacy standards.
 
-\printbibliography
+\printglossary[type=\acronymtype, title=List of Acronyms]
+
+\printbibheading
+\printbibliography[nottype=online,heading=subbibliography,title={Printed Sources}]
+\printbibliography[type=online,heading=subbibliography,title={Online Sources}]
 
 \end{document}
 

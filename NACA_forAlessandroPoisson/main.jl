@@ -31,7 +31,7 @@ function main(targetNumberOfNodes::Integer)
                            refinementParameters)
     # nodeData = getNodeData(0) # per leggere nodi già salvati
     # saveNodeData(nodeData, 0) # per salvare i nodi
-    # writeNodeDataToVtuFile("airfoil", nodeData) # per salvare nodi in file direttamente apribile in paraview
+    writeNodeDataToVtuFile("airfoil", nodeData) # per salvare nodi in file direttamente apribile in paraview
 
     zeroD = BC(:Dirichlet, 0)
     zeroN = BC(:Neumann, 0)

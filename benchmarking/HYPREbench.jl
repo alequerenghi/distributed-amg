@@ -2,6 +2,7 @@ using MPI
 using SparseArrays
 using Serialization
 using HYPRE
+using HYPRE.LibHYPRE
 using BenchmarkTools
 using Statistics
 using Printf
@@ -151,9 +152,9 @@ function main(matrix_filename::String)
     x_hypre = zero(b_hypre)
     
     # Warmup
-    HYPRE.solve!(amg_solver, x_hypre, A_hypre, b_hypre)
+    HYPRE_BoomerAMGSetup(amg_solver, A_hypre, b_hypre, x_hypre)
 
-    b = @benchmarkable HYPRE.solve!($amg_solver, $x_hypre, $A_hypre, $b_hypre)
+    b = @benchmarkable HYPRE_BoomerAMGSolve($amg_solver, $A_hypre, $b_hypre, $x_hypre)
     t = run(b; evals=1, seconds=300, samples=100)
 
     if 0 == MPI.Comm_rank(comm)

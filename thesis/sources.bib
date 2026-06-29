@@ -1,11 +1,13 @@
 @online{meshless,
 	title="Meshless Methods",
-	url="https://en.wikipedia.org/wiki/Meshfree_methods"
+	url="https://en.wikipedia.org/wiki/Meshfree_methods",
+	urldate={2026-07-02}
 }
 
 @online{multigrid,
 	title="Multigrid Method",
-	url="https://en.wikipedia.org/wiki/Multigrid_method"
+	url="https://en.wikipedia.org/wiki/Multigrid_method",
+	urldate={2026-07-02}
 }
 
 @phdthesis{zamolo,
@@ -32,34 +34,47 @@
 	url = {https://www.sciencedirect.com/science/article/pii/S0168927496000645},
 	author = {M. Jung},
 	keywords = {Multi-grid methods, Parallel algorithms, Finite element discretizations},
-	abstract = {In the paper, the parallelization of multi-grid methods for solving second-order elliptic boundary value problems in two-dimensional domains is discussed. The parallelization strategy is based on a non-overlapping domain decomposition data structure such that the algorithm is well-suited for an implementation on a parallel machine with MIMD architecture. For getting an algorithm with a good parallel performance it is necessary to have as few communication as possible. In our implementation, communication is only needed within the smoothing procedures and the coarse-grid solver. The interpolation and restriction procedures can be performed without any communication. New variants of smoothers of Gauss-Seidel type having the same communication cost as Jacobi smoothers are presented. For solving the coarse-grid systems iterative methods are proposed that are applied to the corresponding Schur complement system. A numerical example, namely a plane linear elasticity problem, demonstrates the efficiency of the parallel multi-grid algorithm.}
+	abstract = {In the paper, the parallelization of multi-grid methods for solving second-order elliptic boundary value problems in two-dimensional domains is discussed. The parallelization strategy is based on a non-overlapping domain decomposition data structure such that the algorithm is well-suited for an implementation on a parallel machine with MIMD architecture. For getting an algorithm with a good parallel performance it is necessary to have as few communication as possible. In our implementation, communication is only needed within the smoothing procedures and the coarse-grid solver. The interpolation and restriction procedures can be performed without any communication. New variants of smoothers of Gauss-Seidel type having the same communication cost as Jacobi smoothers are presented. For solving the coarse-grid systems iterative methods are proposed that are applied to the corresponding Schur complement system. A numerical example, namely a plane linear elasticity problem, demonstrates the efficiency of the parallel multi-grid algorithm.},
+	urldate={2026-07-02}
 }
 
 @online{jacobi,
 	url="https://en.wikipedia.org/wiki/Jacobi_method",
-	title={Jacobi Method}
+	title={Jacobi Method},
+	urldate={2026-07-02}
 }
 
 @online{gs,
 	url={https://en.wikipedia.org/wiki/Gauss%E2%80%93Seidel_method},
-	title={Gauss-Seidel Method}
+	title={Gauss-Seidel Method},
+	urldate={2026-07-02}
 }
 
 @article{particleMeth,
 	title={Performance of algebraic multigrid methods for non-symmetric matrices arising in particle methods},
-	author={Benjamin Sibold}
+	author={Seibold, Benjamin},
+  journal={Numerical Linear Algebra with Applications},
+  volume={17},
+  number={2-3},
+  pages={433--451},
+  year={2010},
+  publisher={Wiley Online Library}
 }
 
 @article{kriging,
-	title={A novel meshless approach - Local Kriging (LoKriging) method with two-dimensional structural analysis},
-	author={Lam K AND Wang Q AND Li H},
-	url={https://doi.org/10.1007/s00466-0030524-2},
-	year={2003}
+  title={A novel meshless approach--Local Kriging (LoKriging) method with two-dimensional structural analysis},
+  author={Lam, KY and Wang, QX and Li, Hua},
+  journal={Computational Mechanics},
+  volume={33},
+  number={3},
+  pages={235--244},
+  year={2004},
+  publisher={Springer}
 }
 
 @article{least-squares,
 	author = {OÑATE, E. and IDELSOHN, S. and ZIENKIEWICZ, O. C. and TAYLOR, R. L.},
-	title = {A FINITE POINT METHOD IN COMPUTATIONAL MECHANICS. APPLICATIONS TO CONVECTIVE TRANSPORT AND FLUID FLOW},
+	title = {A finite point method in computational mechanics. applications to convective transport and fluid flow},
 	journal = {International Journal for Numerical Methods in Engineering},
 	volume = {39},
 	number = {22},
@@ -69,7 +84,8 @@
 	url = {https://onlinelibrary.wiley.com/doi/abs/10.1002/%28SICI%291097-0207%2819961130%2939%3A22%3C3839%3A%3AAID-NME27%3E3.0.CO%3B2-R},
 	eprint = {https://onlinelibrary.wiley.com/doi/pdf/10.1002/%28SICI%291097-0207%2819961130%2939%3A22%3C3839%3A%3AAID-NME27%3E3.0.CO%3B2-R},
 	abstract = {Abstract The paper presents a fully meshless procedure fo solving partial differential equations. The approach termed generically the ‘finite point method’ is based on a weighted least square interpolation of point data and point collocation for evaluating the approximation integrals. Some examples showing the accuracy of the method for solution of adjoint and non-self adjoint equations typical of convective-diffusive transport and also to the analysis of compressible fluid mechanics problem are presented.},
-	year = {1996}
+	year = {1996},
+	urldate={2026-07-02}
 }
 
 @article{localVsGlobal,
@@ -86,7 +102,8 @@
 					https://doi.org/10.1080/10407790.2015.1021590
 	},
 	eprint = {https://doi.org/10.1080/10407790.2015.1021590
-	}
+	},
+urldate={2026-07-02}
 }
 
 @article{YAO20121640,
@@ -101,7 +118,8 @@
 	url = {https://www.sciencedirect.com/science/article/pii/S0955799712001105},
 	author = {Guangming Yao and  Siraj-ul-Islam and Božidar Šarler},
 	keywords = {Parabolic partial differential equation, Meshless method, RBF collocation method, Explicit scheme, Implicit scheme, Crank–Nicolson scheme},
-	abstract = {A comparison of the performance of the global and the local radial basis function collocation meshless methods for three dimensional parabolic partial differential equations is performed in the present paper. The methods are structured with multiquadrics radial basis functions. The time-stepping is performed in a fully explicit, fully implicit and Crank–Nicolson ways. Uniform and non-uniform node arrangements have been used. A three-dimensional diffusion–reaction equation is used for testing with the Dirichlet and mixed Dirichlet–Neumann boundary conditions. The global methods result in discretization matrices with the number of unknowns equal to the number of the nodes. The local methods are in the present paper based on seven-noded influence domains, and reduce to discretization matrices with seven unknowns for each node in case of the explicit methods or a sparse matrix with the dimension of the number of the nodes and seven non-zero row entries in case of the implicit method. The performance of the methods is assessed in terms of accuracy and efficiency. The outcome of the comparison is as follows. The local methods show superior efficiency and accuracy, especially for the problems with Dirichlet boundary conditions. Global methods are efficient and accurate only in cases with small amount of nodes. For large amount of nodes, they become inefficient and run into ill-conditioning problems. Local explicit method is very accurate, however, sensitive to the node position distribution, and becomes sensitive to the shape parameter of the radial basis functions when the mixed boundary conditions are used. Performance of the local implicit method is comparatively better than the others when a larger number of nodes and mixed boundary conditions are used. The paper represents an extension of our recently made similar study in two dimensions.}
+	abstract = {A comparison of the performance of the global and the local radial basis function collocation meshless methods for three dimensional parabolic partial differential equations is performed in the present paper. The methods are structured with multiquadrics radial basis functions. The time-stepping is performed in a fully explicit, fully implicit and Crank–Nicolson ways. Uniform and non-uniform node arrangements have been used. A three-dimensional diffusion–reaction equation is used for testing with the Dirichlet and mixed Dirichlet–Neumann boundary conditions. The global methods result in discretization matrices with the number of unknowns equal to the number of the nodes. The local methods are in the present paper based on seven-noded influence domains, and reduce to discretization matrices with seven unknowns for each node in case of the explicit methods or a sparse matrix with the dimension of the number of the nodes and seven non-zero row entries in case of the implicit method. The performance of the methods is assessed in terms of accuracy and efficiency. The outcome of the comparison is as follows. The local methods show superior efficiency and accuracy, especially for the problems with Dirichlet boundary conditions. Global methods are efficient and accurate only in cases with small amount of nodes. For large amount of nodes, they become inefficient and run into ill-conditioning problems. Local explicit method is very accurate, however, sensitive to the node position distribution, and becomes sensitive to the shape parameter of the radial basis functions when the mixed boundary conditions are used. Performance of the local implicit method is comparatively better than the others when a larger number of nodes and mixed boundary conditions are used. The paper represents an extension of our recently made similar study in two dimensions.},
+	urldate={2026-07-02}
 }
 
 @article{curtis,
@@ -124,9 +142,9 @@
  pages = {609--615},
  publisher = {American Mathematical Society},
  title = {On Haar's Theorem Concerning Chebychev Approximation Problems Having Unique Solutions},
- urldate = {2026-05-04},
  volume = {7},
- year = {1956}
+ year = {1956},
+ urldate={2026-07-02}
 }
 
 @article{fornberg,
@@ -136,7 +154,8 @@
 	journal={Acta Numerica},
 	author={Fornberg, Bengt and Flyer, Natasha},
 	year={2015},
-	pages={215–258}
+	pages={215–258},
+	urldate={2026-07-02}
 } 
 
 @book{fasshauer,
@@ -148,7 +167,8 @@
 	address = {},
 	edition   = {},
 	URL = {https://www.worldscientific.com/doi/abs/10.1142/6437},
-	eprint = {https://www.worldscientific.com/doi/pdf/10.1142/6437}
+	eprint = {https://www.worldscientific.com/doi/pdf/10.1142/6437},
+	urldate={2026-07-02}
 }
 
 @article{rbfStencils,
@@ -163,7 +183,8 @@
 	url = {https://www.sciencedirect.com/science/article/pii/S0021999110004997},
 	author = {Oleg Davydov and Dang Thi Oanh},
 	keywords = {Meshless methods, Radial basis functions, Poisson equation, Adaptive methods},
-	abstract = {We consider adaptive meshless discretisation of the Dirichlet problem for Poisson equation based on numerical differentiation stencils obtained with the help of radial basis functions. New meshless stencil selection and adaptive refinement algorithms are proposed in 2D. Numerical experiments show that the accuracy of the solution is comparable with, and often better than that achieved by the mesh-based adaptive finite element method.}
+	abstract = {We consider adaptive meshless discretisation of the Dirichlet problem for Poisson equation based on numerical differentiation stencils obtained with the help of radial basis functions. New meshless stencil selection and adaptive refinement algorithms are proposed in 2D. Numerical experiments show that the accuracy of the solution is comparable with, and often better than that achieved by the mesh-based adaptive finite element method.},
+	urldate={2026-07-02}
 }
 
 @article{rbffd,
@@ -179,6 +200,7 @@
     doi = {10.1115/1.1553432},
     url = {https://doi.org/10.1115/1.1553432},
     eprint = {https://asmedigitalcollection.asme.org/appliedmechanicsreviews/article-pdf/56/2/B17/5439863/b17_1.pdf},
+		urldate={2026-07-02}
 }
 
 @book{mcCormick,
@@ -190,7 +212,8 @@
 	address = {},
 	edition   = {},
 	URL = {https://epubs.siam.org/doi/abs/10.1137/1.9781611971057},
-	eprint = {https://epubs.siam.org/doi/pdf/10.1137/1.9781611971057}
+	eprint = {https://epubs.siam.org/doi/pdf/10.1137/1.9781611971057},
+	urldate={2026-07-02}
 }
 
 @book{FEM,
@@ -210,22 +233,6 @@
 	series={Lectures in Mathematics}
 }
 
-@article{boomeramg,
-title = {BoomerAMG: A parallel algebraic multigrid solver and preconditioner},
-journal = {Applied Numerical Mathematics},
-volume = {41},
-number = {1},
-pages = {155-177},
-year = {2002},
-note = {Developments and Trends in Iterative Methods for Large Systems of Equations - in memorium Rudiger Weiss},
-issn = {0168-9274},
-doi = {https://doi.org/10.1016/S0168-9274(01)00115-5},
-url = {https://www.sciencedirect.com/science/article/pii/S0168927401001155},
-author = {Van Emden Henson and Ulrike Meier Yang},
-keywords = {Algebraic multigrid, Parallel computing},
-abstract = {Driven by the need to solve linear systems arising from problems posed on extremely large, unstructured grids, there has been a recent resurgence of interest in algebraic multigrid (AMG). AMG is attractive in that it holds out the possibility of multigrid-like performance on unstructured grids. The sheer size of many modern physics and simulation problems has led to the development of massively parallel computers, and has sparked much research into developing algorithms for them. Parallelizing AMG is a difficult task, however. While much of the AMG method parallelizes readily, the process of coarse-grid selection, in particular, is fundamentally sequential in nature. We have previously introduced a parallel algorithm [A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones, in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] for the selection of coarse-grid points, based on modifications of certain parallel independent set algorithms and the application of heuristics designed to insure the quality of the coarse grids, and shown results from a prototype serial version of the algorithm. In this paper we describe an implementation of a parallel AMG code, using the algorithm of A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones [in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] as well as other approaches to parallelizing the coarse-grid selection. We consider three basic coarsening schemes and certain modifications to the basic schemes, designed to address specific performance issues. We present numerical results for a broad range of problem sizes and descriptions, and draw conclusions regarding the efficacy of the method. Finally, we indicate the current directions of the research.}
-}
-
 @article{ngc3d,
 author = {Zamolo, Riccardo and Nobile, Enrico},
 year = {2021},
@@ -234,7 +241,8 @@ pages = {012020},
 title = {Node generation in complex 3D domains for heat conduction problems solved by RBF-FD meshless method},
 volume = {2116},
 journal = {Journal of Physics: Conference Series},
-doi = {10.1088/1742-6596/2116/1/012020}
+doi = {10.1088/1742-6596/2116/1/012020},
+urldate={2026-07-02}
 }
 
 % This article is the definitive citation for Julia.
@@ -248,7 +256,8 @@ doi = {10.1088/1742-6596/2116/1/012020}
     year={2017},
     publisher={SIAM},
     doi={10.1137/141000671},
-    url={https://epubs.siam.org/doi/10.1137/141000671}
+    url={https://epubs.siam.org/doi/10.1137/141000671},
+		urldate={2026-07-02}
 }
 
 @inproceedings{mpijl,
@@ -259,7 +268,8 @@ doi = {10.1088/1742-6596/2116/1/012020}
 	pages={68},
 	year={2021},
 	doi={10.21105/jcon.00068},
-	note={\url{https://github.com/JuliaParallel/MPI.jl}}
+	note={\url{https://github.com/JuliaParallel/MPI.jl}},
+	urldate={2026-07-02}
 }
 
 @article{infiniband,
@@ -272,7 +282,8 @@ doi = {10.1088/1742-6596/2116/1/012020}
 	author={Pinkston, Timothy Mark and Benner, Alan F. and Krause, Michael and Robinson, Irv M. and Sterling, Thomas},
 	year={2003},
 	month={Apr},
-	pages={95-104}
+	pages={95-104},
+	urldate={2026-07-02}
 }
 
 @article{docker-compose,
@@ -299,6 +310,7 @@ doi = {10.1088/1742-6596/2116/1/012020}
 	year = {1995},
 	month = {01},
 	pages = {},
+	journal={University of Minnesota},
 	title = {METIS -- Unstructured Graph Partitioning and Sparse Matrix Ordering System, Version 2.0}
 }
 
@@ -314,11 +326,13 @@ doi = {10.1088/1742-6596/2116/1/012020}
   eprint =	 {1608.04295},
   primaryClass = {cs.PF},
   adsurl =	 {https://ui.adsabs.harvard.edu/abs/2016arXiv160804295C},
-  adsnote =	 {Provided by the SAO/NASA Astrophysics Data System}
+  adsnote =	 {Provided by the SAO/NASA Astrophysics Data System},
+	urldate={2026-07-02}
 }
 
 @online{hyprejl,
-	url={https://github.com/fredrikekre/HYPRE.jl}
+	url={https://github.com/fredrikekre/HYPRE.jl},
+	urldate={2026-07-02}
 }
 
 @online{hypre,
@@ -328,7 +342,8 @@ doi = {10.1088/1742-6596/2116/1/012020}
 	url={https://github.com/hypre-space/hypre},
 	abstract={hypre is a library of high performance preconditioners and solvers featuring
 		multigrid methods for the solution of large, sparse linear systems of
-		equations on massively parallel computers.}
+		equations on massively parallel computers.},
+urldate={2026-07-02}
 }
 
 @article{boomeramg,
@@ -344,7 +359,8 @@ doi = {10.1088/1742-6596/2116/1/012020}
 	url = {https://www.sciencedirect.com/science/article/pii/S0168927401001155},
 	author = {Van Emden Henson and Ulrike Meier Yang},
 	keywords = {Algebraic multigrid, Parallel computing},
-	abstract = {Driven by the need to solve linear systems arising from problems posed on extremely large, unstructured grids, there has been a recent resurgence of interest in algebraic multigrid (AMG). AMG is attractive in that it holds out the possibility of multigrid-like performance on unstructured grids. The sheer size of many modern physics and simulation problems has led to the development of massively parallel computers, and has sparked much research into developing algorithms for them. Parallelizing AMG is a difficult task, however. While much of the AMG method parallelizes readily, the process of coarse-grid selection, in particular, is fundamentally sequential in nature. We have previously introduced a parallel algorithm [A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones, in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] for the selection of coarse-grid points, based on modifications of certain parallel independent set algorithms and the application of heuristics designed to insure the quality of the coarse grids, and shown results from a prototype serial version of the algorithm. In this paper we describe an implementation of a parallel AMG code, using the algorithm of A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones [in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] as well as other approaches to parallelizing the coarse-grid selection. We consider three basic coarsening schemes and certain modifications to the basic schemes, designed to address specific performance issues. We present numerical results for a broad range of problem sizes and descriptions, and draw conclusions regarding the efficacy of the method. Finally, we indicate the current directions of the research.}
+	abstract = {Driven by the need to solve linear systems arising from problems posed on extremely large, unstructured grids, there has been a recent resurgence of interest in algebraic multigrid (AMG). AMG is attractive in that it holds out the possibility of multigrid-like performance on unstructured grids. The sheer size of many modern physics and simulation problems has led to the development of massively parallel computers, and has sparked much research into developing algorithms for them. Parallelizing AMG is a difficult task, however. While much of the AMG method parallelizes readily, the process of coarse-grid selection, in particular, is fundamentally sequential in nature. We have previously introduced a parallel algorithm [A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones, in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] for the selection of coarse-grid points, based on modifications of certain parallel independent set algorithms and the application of heuristics designed to insure the quality of the coarse grids, and shown results from a prototype serial version of the algorithm. In this paper we describe an implementation of a parallel AMG code, using the algorithm of A.J. Cleary, R.D. Falgout, V.E. Henson, J.E. Jones [in: Proceedings of the Fifth International Symposium on Solving Irregularly Structured Problems in Parallel, Springer, New York, 1998] as well as other approaches to parallelizing the coarse-grid selection. We consider three basic coarsening schemes and certain modifications to the basic schemes, designed to address specific performance issues. We present numerical results for a broad range of problem sizes and descriptions, and draw conclusions regarding the efficacy of the method. Finally, we indicate the current directions of the research.},
+	urldate={2026-07-02}
 }
 
 
@@ -373,6 +389,43 @@ doi = {10.1088/1742-6596/2116/1/012020}
 
 	}
 	,
-			abstract = { Algebraic multigrid methods are well suited as preconditioners for iterative solvers. We consider linear systems of equations which are sparse and symmetric positive definite and which stem from a finite element discretization of a second order self-adjoint elliptic partial differential equation or a system of them. Since preconditioners based on algebraic multigrid are very efficient, additional speedup can only be achieved by parallelization. In this paper, we propose a general parallel algebraic multigrid algorithm for finite element discretizations based on domain decomposition ideas which is well suited for distributed memory computers. This paper pays special attention to the coarsening strategy which has to be adapted in the parallel case. Moreover, a general framework of data distribution gives rise to a construction scheme for the prolongation operators.Results of numerical studies on parallel computers with distributed memory are presented which show the high efficiency of the approach. }
+			abstract = { Algebraic multigrid methods are well suited as preconditioners for iterative solvers. We consider linear systems of equations which are sparse and symmetric positive definite and which stem from a finite element discretization of a second order self-adjoint elliptic partial differential equation or a system of them. Since preconditioners based on algebraic multigrid are very efficient, additional speedup can only be achieved by parallelization. In this paper, we propose a general parallel algebraic multigrid algorithm for finite element discretizations based on domain decomposition ideas which is well suited for distributed memory computers. This paper pays special attention to the coarsening strategy which has to be adapted in the parallel case. Moreover, a general framework of data distribution gives rise to a construction scheme for the prolongation operators.Results of numerical studies on parallel computers with distributed memory are presented which show the high efficiency of the approach. },
+			urldate={2026-07-02}
 }
 
+
+@InProceedings{slurm,
+author="Yoo, Andy B.
+and Jette, Morris A.
+and Grondona, Mark",
+editor="Feitelson, Dror
+and Rudolph, Larry
+and Schwiegelshohn, Uwe",
+title="SLURM: Simple Linux Utility for Resource Management",
+booktitle="Job Scheduling Strategies for Parallel Processing",
+year="2003",
+publisher="Springer Berlin Heidelberg",
+address="Berlin, Heidelberg",
+pages="44--60",
+abstract="A new cluster resource management system called Simple Linux Utility Resource Management (SLURM) is described in this paper. SLURM, initially developed for large Linux clusters at the Lawrence Livermore National Laboratory (LLNL), is a simple cluster manager that can scale to thousands of processors. SLURM is designed to be flexible and fault-tolerant and can be ported to other clusters of different size and architecture with minimal effort. We are certain that SLURM will benefit both users and system architects by providing them with a simple, robust, and highly scalable parallel job execution environment for their cluster system.",
+isbn="978-3-540-39727-4"
+}
+
+@misc{xu2016algebraicmultigridmethods,
+      title={Algebraic Multigrid Methods}, 
+      author={Jinchao Xu and Ludmil T Zikatanov},
+      year={2016},
+      eprint={1611.01917},
+      archivePrefix={arXiv},
+      primaryClass={math.NA},
+      url={https://arxiv.org/abs/1611.01917},
+			urldate={2026-07-02}
+}
+
+@book{mgtutorial,
+	place={Philadelphia, Pa},
+	title={A multigrid tutorial},
+	publisher={SIAM},
+	author={Briggs, William L. and Henson, Van Emden and McCormick, S. F.},
+	year={2000}
+} 
