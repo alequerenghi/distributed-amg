@@ -1,7 +1,8 @@
+using Serialization
 include("AMG.jl")
 
 # test matrix = -∇² on 1000x1000 2D grid
-A = Laplace_2D_9P(1000)
+A = deserialize("csc.bin") # Laplace_2D_9P(1000)
 
 # To use RBF-FD discretization of -∇²
 # minus sign because A must be positive definite, transpose because it must be stored by rows
@@ -24,8 +25,9 @@ b = A' * ones(size(A, 1))
 b0 = copy(b)
 
 n_smooth_AMG = 1  # number of (pre and post) smoothing iterations
-n_iter_BiCGStab = 10 # number of BiCGStab iterations
+n_iter_BiCGStab = 55 # number of BiCGStab iterations
 tol = 1e-10
+
 function main(b_in=copy(b))
     x = bicgstab_AMG!(AMG_A, b_in, n_iter_BiCGStab, n_smooth_AMG, tol)
     # return nothing

@@ -27,7 +27,7 @@ end
 speye(::Type{Tv}, ::Type{Ti}, n) where {Tv, Ti} = sparse(convert.(Ti, 1:n), convert.(Ti, 1:n), ones(Tv, n))
 
 "Solve first iteration cycle of AMG"
-function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag = 1, n_levels = 5)::AMG_data{Tv, Ti} where {Tv, Ti}
+function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag = 2, n_levels = 5)::AMG_data{Tv, Ti} where {Tv, Ti}
 
 	θ = convert(Tv, abs(θ))
 	ω = convert(Tv, abs(ω))
@@ -44,7 +44,7 @@ function AMG_initialize(A::SparseMatrixCSC{Tv, Ti}, θ, ω; interpolation_flag =
 		NF = size(Al, 1)
 		Al = Pl * Al * levels[l].Pᵀ
 		NC = size(Al, 1)
-		coarse_condition = NC > 200
+		coarse_condition = NC > 2000
 		# coarse_condition = l < n_levels
 		if !coarse_condition
 			Al = sparse(Al')
@@ -99,7 +99,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 	if myrank == root
 		θ = convert(Tv, abs(θ))
 		ω = convert(Tv, abs(ω))
-		owner = Metis.partition(Metis.graph(A), commsize)
+		owner = Metis.partition(Metis.graph(A, check_hermitian=false), commsize)
 		sort_idx = sortperm(owner)
 		sort_idxₑ = sort_idx
 		owner = owner[sort_idx]
@@ -129,7 +129,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			P = get_interpolant(A, θ, interpolation_flag)
 			Pᵀ = sparse(P')
 			Aₙ = P * A * Pᵀ
-			ownerₙ = Metis.partition(Metis.graph(Aₙ + Aₙ'), commsize) #compute_ownership(Pᵀ, owner, comm)
+			ownerₙ = compute_ownership(Pᵀ, owner, comm) #Metis.partition(Metis.graph(Aₙ + Aₙ'), commsize) #
 			sort_idxₙ = sortperm(ownerₙ)
 			ownerₙ = ownerₙ[sort_idxₙ]
 			P = P[sort_idxₙ, :]
@@ -155,7 +155,8 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			NF = size(A, 1)
 			NC = size(Aₙ, 1)
 			@printf("Level %2d, F/C = %7d/%d (%.1f)\n", length(levels), NF, NC, NF / NC)
-			coarse_condition = NC > 200
+			coarse_condition = NC > 2000
+ 
 		end
 		coarse_condition = MPI.Bcast(coarse_condition, root, comm)
 		if !coarse_condition
@@ -271,17 +272,17 @@ function interior_permutation(M::SparseMatrixCSC{Tv, Ti}, sizes::Vector{Ti}, com
 end
 
 function inject_solution!(amg::AMG_data_MPI{Tv, Ti}, b::Union{Vector{Tv}, Nothing}, comm::MPI.Comm) where {Tv, Ti}
-	myrank = MPI.Comm_rank(comm)
+    myrank = MPI.Comm_rank(comm)
 
-	sizes = MPI.Gather(length(amg.levels[1].b), comm)
-	b_loc = Vector{Tv}(undef, length(amg.levels[1].b))
-	if myrank == 0
-		MPI.Scatterv!(VBuffer(b, sizes), b_loc, comm)
-	else
-		MPI.Scatterv!(nothing, b_loc, comm)
-	end
-	amg.levels[1].b .= b_loc[amg.perm]
-	return nothing
+    sizes = MPI.Gather(length(amg.levels[1].b), comm)
+    b_loc = Vector{Tv}(undef, length(amg.levels[1].b))
+    if myrank == 0
+        MPI.Scatterv!(VBuffer(b, sizes), b_loc, comm)
+    else
+        MPI.Scatterv!(nothing, b_loc, comm)
+    end
+    amg.levels[1].b .= b_loc[amg.perm]
+    return nothing
 end
 
 function export_solution!(amg::AMG_data_MPI{Tv, Ti}, x::Union{Vector{Tv}, Nothing}, comm) where {Tv, Ti}

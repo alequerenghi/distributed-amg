@@ -180,6 +180,7 @@ function AMG_level_MPI(
 	x         = Vector{Tv}(undef, A.n)
 	b         = similar(x)
 	r         = similar(x)
+    Md = Md[perm]
 
 	return AMG_level_MPI(x, b, r, perm, Md, N_interior, layout, layoutₛ, layoutᵣ, layoutᵧ)
 end

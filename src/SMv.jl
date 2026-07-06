@@ -29,7 +29,6 @@ function smooth!(AMG::AMG_data{Tv, Ti}, l, n_iter) where {Tv, Ti}
 	b  = AMG.levels[l].b
 	M  = AMG.levels[l].M
 	Md = AMG.levels[l].Md
-	y  = AMG.levels[l].xJacobi
 	z  = zero(Tv)
 	@inbounds @fastmath for _ ∈ 1:n_iter
 		for i ∈ 1:M.n

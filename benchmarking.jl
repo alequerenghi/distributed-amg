@@ -1,6 +1,6 @@
 include("AMG.jl")
 
-function main(N)
+function main(; N=100)
 	MPI.Init()
 	HYPRE.Init()
 	comm = MPI.COMM_WORLD
@@ -96,5 +96,5 @@ function main(N)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-	main(parse(Int, ARGS[1]))
+    main()
 end

@@ -1,0 +1,1 @@
+shallowCopyStruct(x::T) where T = T(ntuple(i -> getfield(x, i), fieldcount(T))...)
