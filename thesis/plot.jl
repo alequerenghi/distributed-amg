@@ -3,66 +3,40 @@ using DataFrames
 using Statistics
 using Plots
 
-function plot_speedup_filtered(merged_csv_path::String = "merged_benchmarks.csv")
-    # 1. Load the merged data
-    if !isfile(merged_csv_path)
-        error("Merged CSV file not found. Please run the merge script first.")
-    end
-    df = CSV.read(merged_csv_path, DataFrame)
-    
-    # 2. Filter strictly for rows where Points == 25,000,000
-    # Casting to string handles cases where the column is parsed as Int or Float
-    df_filtered = filter(row -> string(row.Points) == "25000000", df)
-    
-    if isempty(df_filtered)
-        error("No data points found matching exactly 25,000,000 points. Check your data.")
-    end
-    
-    # 3. Aggregate iterations by MPI_Ranks using the MEDIAN as the estimator
-    df_agg = combine(groupby(df_filtered, :MPI_Ranks), :Time => median => :Median_Time)
-    sort!(df_agg, :MPI_Ranks)
-    
-    # 4. Determine the baseline (smallest rank count available for the 25M workload)
-    base_rank = df_agg.MPI_Ranks[1]
-    base_time = df_agg.Median_Time[1]
-    
-    # 5. Calculate Parallel Speedup relative to our base rank
-    df_agg.Speedup = (base_time ./ df_agg.Median_Time) .* base_rank
-    
-    # 6. Generate the Plot
+function plot_speedup_filtered(df::DataFrame)
     gr() # Load the GR rendering backend
     
-    # Plot Actual Scaling Performance
-    plot(df_agg.MPI_Ranks, df_agg.Speedup,
+    upper_a = df.Speedup_Max .- df.Speedup
+    lower_a = df.Speedup .- df.Speedup_Min
+    image = plot(df.MPI_Ranks, df.Speedup,
         marker = :circle,
         markersize = 6,
         linewidth = 2,
-        color = :darkgreen,
-        label = "Actual Speedup (Median)",
-        xlabel = "Number of MPI Ranks",
+        ribbon=(lower_a, upper_a),
+        color = :royalblue,
+        fillcolor = :lightgrey,
+        label = "Actual Speedup",
+        xlabel = "MPI Ranks",
         ylabel = "Speedup Factor",
-        title = "AMG Parallel Speedup (25M Workload)",
+        title = "AMG Parallel Speedup 50×10⁶",
         legend = :topleft,
         grid = true
     )
     
-    # Plot Ideal Linear Scaling Line for reference
-    ideal_ranks = [base_rank, df_agg.MPI_Ranks[end]]
+    ideal_ranks = [1, df.MPI_Ranks[end]]
     plot!(ideal_ranks, ideal_ranks,
         linestyle = :dash,
         linewidth = 1.5,
-        color = :red,
-        label = "Ideal Line (Linear)"
+        color = :grey,
+        label = "Ideal speedup",
+        background_color = :transparent,
+        background_color_inside = :white,
+        dpi = 200
     )
-    
-    # 7. Save the visualization
-    savefig("amg_speedup_25M_median.png")
-    println("Plot successfully generated and saved as 'amg_speedup_25M_median.png'")
-    
-    # Display the aggregated data table in the terminal for verification
-    println("\nAggregated Scaling Data:")
-    println(df_agg)
+    return image
 end
 
 # Run the plotting script
-plot_speedup_filtered(ARGS[1])
+if abspath(PROGRAM_FILE) == @__FILE__
+    plot_speedup_filtered(ARGS[1])
+end

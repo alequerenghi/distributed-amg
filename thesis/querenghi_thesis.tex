@@ -460,7 +460,8 @@ under constrained cluster environments.
 
 The primary scientific and software engineering contributions of this
 dissertation are summarized as follows:
-\begin{itemize}
+\begin{sloppypar}
+	\begin{itemize}
 		\item \textbf{Native Distributed-Memory Architecture}: The design and
 			realization of a native linear solver built within the Julia parallel
 			ecosystem, adhering strictly to a \gls{spmd} paradigm driven by a pure
@@ -479,7 +480,9 @@ dissertation are summarized as follows:
 			profiling establishing a direct execution time and memory consumption
 			comparison against \gls{hypre}'s BoomerAMG on massive-scale
 			high-performance computing hardware.
-\end{itemize}
+	\end{itemize}
+\end{sloppypar}
+
 
 \section*{Outline of the work}
 
@@ -974,8 +977,9 @@ eliminate high-frequency error components that cannot be captured by the
 coarse-grid correction, like shown in Figure~\ref{fig:osci}.
 
 \begin{figure}[tbp]
-	\includegraphics[width=\linewidth, trim={5cm 17cm 5cm 4cm}, clip]{images/tutorial_with_corrections.pdf}
-	\caption{Wave with wavenumber $k=4$ on $\Omega^h$ ($n=12$ points) pojected
+	\includegraphics[width=\linewidth, trim={5cm 17cm 5cm 4cm},
+	clip]{images/tutorial_with_corrections.pdf}
+	\caption{Wave with wavenumber $k=4$ on $\Omega^h$ ($n=12$ points) projected
 		onto $\Omega^{2h}$. The coarse grid ``sees'' a wave that is more oscillatory
 		on the coarse grid than on the fine grid \cite{mgtutorial}}
 	\label{fig:osci}
@@ -2273,12 +2277,15 @@ layout maximizes total memory bandwidth across the node, it introduces
 non-uniform latency penalties if \gls{mpi} processes are mapped poorly across
 cache boundaries.
 
-The processor architecture natively implements the x86\_64 instruction set with
-advanced vectorization support, including \gls{fma} and AVX2, allowing
-high-throughput vectorized floating-point operations. Network connectivity
-between nodes is backed by a high-speed interconnect fabric to sustain the
-point-to-point asynchronous halo exchanges mandated by the distributed
-multigrid solver. 
+\begin{sloppypar}
+	The processor architecture natively implements the x86\_64 instruction set
+	with advanced vectorization support, including \gls{fma} and AVX2, allowing
+	high-throughput vectorized floating-point operations. Network connectivity
+	between nodes is backed by a high-speed interconnect fabric to sustain the
+	point-to-point asynchronous halo exchanges mandated by the distributed
+	multigrid solver. 
+
+\end{sloppypar}
 
 \section{Benchmark Domains}
 
@@ -2468,8 +2475,12 @@ times. To ensure reproducibility and a fair comparison, the random number
 generator has been initialized in the same way before the serial test and the
 parallel one. 
 
-\begin{table}[htbp]
+\begin{table}[tbp]
     \centering
+		\caption{V-cycle algorithmic convergence comparison between the parallel
+						 and serial implementations on a 10 million point NACA airfoil domain
+						 ($\Omega_N$). Values represent the number of iterations required to reach the
+							target residual tolerance.}
     \begin{tabular}{lccc}
         \hline
         \textbf{Solver} & \textbf{Mean} & \textbf{Min} & \textbf{Max} \\
@@ -2478,10 +2489,6 @@ parallel one.
         Serial               & 24 & 21 & 27 \\
         \hline
     \end{tabular}
-		\caption{V-cycle algorithmic convergence comparison between the parallel
-						 and serial implementations on a 10 million point NACA airfoil domain
-						 ($\Omega_N$). Values represent the number of iterations required to reach the
-target residual tolerance.}
     \label{tab:iter}
 \end{table}
 
