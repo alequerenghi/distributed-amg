@@ -25,11 +25,11 @@ function main(matrixfile::String; N_points = 2000, N_AMG_iter = 22, ω = 1.0, θ
 	# 2 : standard interpolation
 
 	amg = AMG_initialize(A, θ, ω)
-  println(typeof(amg))
-  println("Size: $(round(Base.summarysize(amg) / 2^30, sigdigits=4)) GB")
-  println("Size of M: $(sum([Base.summarysize(amg.levels[i].A) for i ∈ 1:amg.n_levels]) / 2^20)")
-  println("Mathematical nnz:", nnz(amg.levels[3].A))
-  println("Allocated capacity:", length(amg.levels[3].A.nzval))
+    println(typeof(amg))
+    println("Size: $(round(Base.summarysize(amg) / 2^30, sigdigits=4)) GB")
+    println("Size of M: $(sum([Base.summarysize(amg.levels[i].A) for i ∈ 1:amg.n_levels]) / 2^20)")
+    println("Mathematical nnz:", nnz(amg.levels[3].A))
+    println("Allocated capacity:", length(amg.levels[3].A.nzval))
 	# Random solution
 	amg.levels[1].b .= A' * randn(A.m)
 	amg.levels[1].x .= 0 # <= initial guess  1.this is the result that have to be returned

@@ -1,5 +1,6 @@
 using Random
 using Serialization
+using Statistics
 include("../AMG.jl")
 
 function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpolation_flag = 2, n_smooth = 1)
@@ -9,42 +10,28 @@ function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpola
     myrank = MPI.Comm_rank(comm)
     root = 0
 
-    Random.seed!(42 + myrank)
-    r, q = divrem(100, MPI.Comm_size(comm))
-    iterations_required_serial = Vector{Int}(undef, q > myrank ? r + 1 : r)
+        if root == myrank
+        iterations_required_serial_global = Vector{Int}(undef, 100)
+        iterations_required_mpi_global = Vector{Int}(undef, 100)
 
-    if endswith(matrixfile, ".bin")
-        A = deserialize(matrixfile) # Laplace_2D_5P(N) # 
-        A = sparse(-A')
-    else
-        A = Laplace_2D_9P(parse(Int, matrixfile))
-    end
+        Random.seed!(42)
+        if endswith(matrixfile, ".bin")
+            A = deserialize(matrixfile) # Laplace_2D_5P(N) # 
+            A = sparse(-A')
+        else
+            A = Laplace_2D_9P(parse(Int, matrixfile))
+        end
+        N = size(A, 2)
 
-    amg = AMG_initialize(A, θ, ω)
-    for iter ∈ 1:length(iterations_required_serial)
-        amg.levels[1].b .= A' * randn(A.m)
-        amg.levels[1].x .= 0
+        amg = AMG_initialize(A, θ, ω)
+        for iter ∈ 1:length(iterations_required_serial_global)
+            amg.levels[1].b .= A' * randn(A.m)
+            amg.levels[1].x .= 0
 
-        iterations_required_serial[iter] = iterations_serial!(amg, 1)
-    end
+            iterations_required_serial_global[iter] = iterations_serial!(amg, 1)
+        end
 
-    N = size(A, 1)
 
-    if 0 == myrank
-        iterations_required_serial_global = zeros(Int, 100)
-        sizes = [q > mpirank ? r + 1 : r for mpirank in 0:(MPI.Comm_size(comm)-1)]
-        counts = VBuffer(iterations_required_serial_global, sizes)
-        MPI.Gatherv!(iterations_required_serial, counts, comm)
-        iterations_required_mpi_global    = zeros(Int, 100)
-        sizs_cumulative = cumsum(sizes)
-        current_mpirank = 1
-    else
-        MPI.Gatherv!(iterations_required_serial, nothing, comm)
-    end
-    amg = nothing
-    GC.gc()
-
-    if root == myrank
         amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag)
         b_g = Vector{Float64}(undef, A.m)
     else
@@ -65,8 +52,7 @@ function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpola
     # end
     for iter ∈ 1:100
         if 0 == myrank
-            sizs_cumulative[current_mpirank] < iter ? current_mpirank+=1 : current_mpirank;
-            Random.seed!(42 + current_mpirank - 1)
+            Random.seed!(42)
             CSR_mul!(b_g, A, randn(A.m))
             inject_solution!(amg, b_g, comm)
         else
@@ -88,12 +74,14 @@ function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpola
         println("=========================================")
         @printf("MPI Ranks         : %d\n", MPI.Comm_size(comm))
         @printf("Matrix Dimension  : %d x %d\n", N, N)
-        @printf("MPI executions    : %d, Min: %d, Max: %d\n",
-                median(iterations_required_mpi_global),
+        @printf("MPI executions    : %.2f±%.2f, Min: %d, Max: %d\n",
+                mean(iterations_required_mpi_global),
+                std(iterations_required_mpi_global),
                 minimum(iterations_required_mpi_global),
                 maximum(iterations_required_mpi_global))
-        @printf("Serial executions : %d, Min: %d, Max: %d\n",
-                median(iterations_required_serial_global),
+        @printf("Serial executions : %.2f±%.2f, Min: %d, Max: %d\n",
+                mean(iterations_required_serial_global),
+                std(iterations_required_serial_global),
                 minimum(iterations_required_serial_global),
                 maximum(iterations_required_serial_global))
         println("-----------------------------------------")

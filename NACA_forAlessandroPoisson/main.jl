@@ -10,6 +10,9 @@ includeCode("RBFFD")
 function main(targetNumberOfNodes::Integer)
     s₀ = 0.016 * 2 .^ (-1)
     N₀ = 168228
+    N₀ = 115000
+    N₀ = 130000
+    # N₀ = 84114 #168228
     referenceMaximumSpacing = s₀ * sqrt(N₀ / targetNumberOfNodes)
 
     rbffdParameters = RBFFDparameters(P=2)

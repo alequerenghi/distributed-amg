@@ -18,6 +18,7 @@
 \usepackage{parskip}
 %\usepackage{layaureo}
 \usepackage{graphicx}
+\usepackage{geometry}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{amssymb}
@@ -43,6 +44,7 @@
 \hypersetup{
 	pdftitle={Julia Parallel Algebraic Multigrid},
 	pdfpagemode=UseNone,
+	hidelinks,
 	linkcolor=red,
 	citecolor=green,
 	urlcolor=magenta,
@@ -279,6 +281,42 @@
 
 \pagenumbering{gobble}
 
+% \clearpage
+% % Temporarily force equal left and right margins for perfect physical centering
+% \newgeometry{left=3cm, right=3cm}
+% 
+% \begin{titlepage}
+%     \centering % Using \centering instead of \begin{center} prevents awkward extra vertical gaps
+% 
+%     {\Large \scshape Università degli Studi di Trieste\par}
+%     {\scshape Dipartimento di Ingegneria e Architettura\par}
+%     \vspace{2em}
+% 
+%     \includegraphics[width=3cm]{images/University_of_Trieste_Logo.png}
+% 
+%     \vspace*{2em}
+%     {\scshape Master's Degree in Computer Engineering\par}
+%     \vspace*{1em}
+%     {\huge \bfseries Julia Implementation of the Algebraic\\ 
+%     Multigrid Method on Distributed-memory Machines\par}
+% 
+%     \vspace*{\fill}
+% 
+%     % Keeps the table centered as a block, but aligned neatly inside
+%     \begin{tabular}{lrl}
+%         Candidate: & & \textbf{Alessandro Querenghi} \\
+%         Supervisor: & Prof. & \textbf{Andrea De Lorenzo} \\
+%         Co-supervisors: & Dr. & \textbf{Riccardo Zamolo} \\
+%                         & Dr. & \textbf{Mauro Munerato}
+%     \end{tabular}
+% 
+%     \vspace{0.1\textheight}
+% 		July the 22nd, 2026\\
+%     Academic Year: 2025/2026
+% \end{titlepage}
+% 
+% % Restore your original twoside/binding margins for the rest of the book
+% \restoregeometry
 \begin{titlepage}
 	\begin{center}
 		{\Large \scshape Università degli Studi di Trieste\par}
@@ -303,7 +341,7 @@
 		\end{tabular}
 
 		\vspace{0.1\textheight}
-		\today\\
+		July the 22nd, 2026\\
 		Academic year: 2025/2026
 \end{center}
 \end{titlepage}

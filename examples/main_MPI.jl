@@ -1,7 +1,7 @@
 using Serialization
 include("../AMG.jl")
 
-function main(; N = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpolation_flag = 2, n_smooth = 1)
+function main(matrixfilename::String; N = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpolation_flag = 2, n_smooth = 1)
 	MPI.Init()
 
 	comm = MPI.COMM_WORLD
@@ -9,12 +9,16 @@ function main(; N = 1000, N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpolation_fla
 	root = 0
 
 	if root == myrank
-      A = deserialize("csc_41049.bin") # Laplace_2D_5P(N) # 
-      A = sparse(-A')
-      amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag)
-      println(typeof(amg))
-	else
-		  amg = setup_MPI(nothing, comm)
+        if endswith(matrixfilename, ".bin")
+            A = deserialize(matrixfilename)
+            A = sparse(-A')
+        else
+            A = Laplace_2D_9P(parse(Int, matrixfilename))
+        end
+        amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag)
+        println(typeof(amg))
+    else
+        amg = setup_MPI(nothing, comm)
 	end
   # for i ∈ 0:MPI.Comm_size(comm)
   #     if MPI.Comm_rank(comm) == i
@@ -65,5 +69,5 @@ function iterations_MPI!(amg::AMG_data_MPI{Tv, Ti}, n_smooth::Integer, comm::MPI
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    main()
+    main(ARGS[1])
 end
