@@ -50,10 +50,12 @@ function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpola
     #     println("Cumulative size: $(round(amg_size / 2^30, sigdigits=4)) GB")
     #     println("Size of M: $(round(amg_nnz / 2^20, sigdigits=4))")
     # end
+    Random.seed!(42)
     for iter ∈ 1:100
         if 0 == myrank
-            Random.seed!(42)
-            CSR_mul!(b_g, A, randn(A.m))
+            x_start = randn(A.m)
+            x_start = x_start[perm]
+            CSR_mul!(b_g, A, x_start)
             inject_solution!(amg, b_g, comm)
         else
             inject_solution!(amg, nothing, comm)

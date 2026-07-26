@@ -191,9 +191,10 @@ struct AMG_data_MPI{Tv, Ti}
 	A₀::Union{Nothing, SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}}
 	x::Union{Nothing, Vector{Tv}}
 	b::Union{Nothing, Vector{Tv}}
+  sort_vec::Union{Nothing, Vector{Ti}}
 	perm::Vector{Ti}
 end
-function AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing}, perm::Vector{Ti}) where {Tv, Ti}
+function AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{SuiteSparse.UMFPACK.UmfpackLU{Tv, Ti}, Nothing}, sort_perm::Union{Nothing, Vector{Ti}}, perm::Vector{Ti}) where {Tv, Ti}
 	if isnothing(A₀)
 		x = nothing
 		b = nothing
@@ -201,7 +202,7 @@ function AMG_data_MPI(levels::Vector{AMG_level_MPI{Tv, Ti}}, A₀::Union{SuiteSp
 		x = Vector{Tv}(undef, size(A₀, 2))
 		b = similar(x)
 	end
-	return AMG_data_MPI{Tv, Ti}(length(levels), levels, A₀, x, b, perm)
+	return AMG_data_MPI{Tv, Ti}(length(levels), levels, A₀, x, b, sort_perm, perm)
 end
 
 
