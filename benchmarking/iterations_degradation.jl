@@ -10,7 +10,7 @@ function main(matrixfile::String; N_AMG_iter = 22, ω = 1.0, θ = 0.2, interpola
     myrank = MPI.Comm_rank(comm)
     root = 0
 
-        if root == myrank
+    if root == myrank
         iterations_required_serial_global = Vector{Int}(undef, 100)
         iterations_required_mpi_global = Vector{Int}(undef, 100)
 

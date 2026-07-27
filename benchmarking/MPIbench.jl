@@ -4,7 +4,6 @@ include("../AMG.jl")
 
 function main(matrixfile::String, θ=0.2, ω=1.0, interpolation_flag=2)
 
-
     amg, size_A = initialize(matrixfile, θ, ω, interpolation_flag, comm)
     b           = @benchmarkable AMG_MPI!($amg, 1, $comm, n_iter=1)
     t           = run(b, evals=1, seconds=300, samples=100)
@@ -19,24 +18,26 @@ function main(matrixfile::String, θ=0.2, ω=1.0, interpolation_flag=2)
 end
 
 function initialize(matrixfile::String, θ, ω, f, comm::MPI.Comm)
-    if 0 == MPI.Comm_rank(comm)
-        if occursin(".bin", matrixfile)
-            A     = deserialize(matrixfile)
-            A     = sparse(-A')
-        else
-            A     = Laplace_2D_9P(parse(Int, matrixfile))
-        end
-        println(typeof(A))
-        A         = convert(SparseMatrixCSC{Float64, Int32}, A)
-        amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag=f)
-        size_A    = size(A, 1)
-    else
-        amg       = setup_MPI(nothing, comm)
-        size_A    = 0
-    end
-    lvl = amg.levels[1]
-    CSR_mul_MPI!(lvl.b, randn(length(lvl.b)), lvl.layout, 1, comm)
-    lvl.x .= 0
+    amg     = deserialize("$matrixfile/amg_$(MPI.Comm_rank(comm)).bin")
+    size_A  = parse(Int, split(split(matrixfile, "-")[1], "_")[end])
+    # if 0 == MPI.Comm_rank(comm)
+    #     if occursin(".bin", matrixfile)
+    #         A     = deserialize(matrixfile)
+    #         A     = sparse(-A')
+    #     else
+    #         A     = Laplace_2D_9P(parse(Int, matrixfile))
+    #     end
+    #     println(typeof(A))
+    #     A         = convert(SparseMatrixCSC{Float64, Int32}, A)
+    #     amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag=f)
+    #     size_A    = size(A, 1)
+    # else
+    #     amg       = setup_MPI(nothing, comm)
+    #     size_A    = 0
+    # end
+    # lvl = amg.levels[1]
+    # CSR_mul_MPI!(lvl.b, randn(length(lvl.b)), lvl.layout, 1, comm)
+    # lvl.x .= 0
     return amg, size_A
 end
 

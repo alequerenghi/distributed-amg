@@ -188,7 +188,7 @@ function setup_MPI(A::Union{Nothing, SparseMatrixCSC}, comm::MPI.Comm; θ = 0.2,
 			perm = permₙ
 		end
 	end
-	return myrank == root ? (AMG_data_MPI(levels, A₀, permₑ), sort_idxₑ) : AMG_data_MPI(levels, A₀, permₑ)
+	return myrank == root ? AMG_data_MPI(levels, A₀, sort_idxₑ, permₑ) : AMG_data_MPI(levels, A₀, nothing, permₑ)
 	# Should probably use the sorting vector to compute residuals but not sure.
 end
 
@@ -286,13 +286,14 @@ function scatter_amg_MPI(amg::Union{Nothing, AMG_data}, comm::MPI.Comm)
     permₑ     = nothing
 
     if root == myrank
-        lvl = amg.levels[1]
-        owner = Metis.partition(Metis.graph(lvl.A, check_hermitian=false), commsize)
-        sort_idx = sortperm(owner)
-        owner    = owner[sort_idx]
-        lvl.A   .= lvl.A[sort_idx, sort_idx]
-        lvl.M   .= lvl.M[sort_idx, sort_idx]
-        lvl.Md  .= lvl.Md[sort_idx]
+        lvl         = amg.levels[1]
+        owner       = Metis.partition(Metis.graph(lvl.A, check_hermitian=false), commsize)
+        sort_idx    = sortperm(owner)
+        sort_idxₑ   = sort_idx
+        owner       = owner[sort_idx]
+        lvl.A      .= lvl.A[sort_idx, sort_idx]
+        lvl.M      .= lvl.M[sort_idx, sort_idx]
+        lvl.Md     .= lvl.Md[sort_idx]
         acc = counter(owner)
         for i ∈ 1:commsize
             sizes[i] = get!(acc, i, zero(Ti))
@@ -303,12 +304,13 @@ function scatter_amg_MPI(amg::Union{Nothing, AMG_data}, comm::MPI.Comm)
     else
         Aₗ  = scatterv_spm(Tv, Ti, nothing, nothing, comm)
         Mₗ  = scatterv_spm(Tv, Ti, nothing, nothing, comm)
-        Mdₗ = VBuffer(nothing)
+        sendbuf = VBuffer(nothing)
     end
     MPI.Bcast!(sizes, comm)
     perm, Nₒ  = interior_permutation(Aₗ, sizes, comm)
     permₑ     = perm
-    Mdₗ       = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, sizes[myrank+1]), comm)
+    Mdₗ       = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, sizes[myrank+1]),
+                              comm)
     for l ∈ 1:n_levels
         if root == myrank
             lvl       = amg.levels[l]
@@ -317,18 +319,22 @@ function scatter_amg_MPI(amg::Union{Nothing, AMG_data}, comm::MPI.Comm)
             sort_idxₙ = sortperm(ownerₙ)
             ownerₙ    = ownerₙ[sort_idxₙ]
             if n_levels == l
-                lvlₙ.A  = lvl.P * lvl.A * lvl.Pᵀ
+                Aₙ  = lvl.P * lvl.A * lvl.Pᵀ
+                Aₙ .= Aₙ[sort_idxₙ, sort_idxₙ]
+            else
+                lvlₙ.A   .= lvlₙ.A[sort_idxₙ, sort_idxₙ]
+                show(stdout, "text/plain", lvlₙ.A)
             end
-            lvlₙ.A    = Aₙ[sort_idxₙ, sort_idxₙ]
-            lvl.P     = lvl.P[sort_idxₙ, sort_idx]
-            lvl.Pᵀ    = lvl.Pᵀ[sort_idx, sort_idxₙ]
+            lvl.P    .= lvl.P[sort_idxₙ, sort_idx]
+            lvl.Pᵀ   .= lvl.Pᵀ[sort_idx, sort_idxₙ]
             acc       = counter(ownerₙ)
             for i ∈ 1:commsize
                 sizesₙ[i] = get!(acc, i, zero(Ti))
             end
             Pₗ        = scatterv_spm(Tv, Ti, lvl.P, sizes, comm)
             Pᵀₗ       = scatterv_spm(Tv, Ti, lvl.Pᵀ, sizesₙ, comm)
-            Aₙₗ       = scatterv_spm(Tv, Ti, lvlₙ.A, sizesₙ, comm)
+            Aₙₗ       = scatterv_spm(Tv, Ti, n_levels == l ? Aₙ : lvlₙ.A,
+                                     sizesₙ, comm)
         else
             Pₗ        = scatterv_spm(Tv, Ti, nothing, nothing, comm)
             Pᵀₗ       = scatterv_spm(Tv, Ti, nothing, nothing, comm)
@@ -336,36 +342,43 @@ function scatter_amg_MPI(amg::Union{Nothing, AMG_data}, comm::MPI.Comm)
         end
         MPI.Bcast!(sizesₙ, comm)
         permₙ, Nₒₙ  = interior_permutation(Aₙₗ, sizesₙ, comm)
-        levels[l]  .= AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, Mₗ, Mdₗ, sizes, sizesₙ, perm, permₙ, Nₒ, comm)
+        levels[l]   = AMG_level_MPI(Aₗ, Pₗ, Pᵀₗ, Mₗ, Mdₗ, sizes, sizesₙ, perm, permₙ, Nₒ, comm)
         if n_levels > l
             if myrank == root
                 owner     = ownerₙ
                 sort_idx  = sort_idxₙ
-                lvlₙ.M    = lvlₙ.M[sort_idx, sort_idx]
+                lvlₙ.M   .= lvlₙ.M[sort_idx, sort_idx]
                 Mₗ        = scatterv_spm(Tv, Ti, lvlₙ.M, sizesₙ, comm)
-                sendbuf   = VBuffer(Mdₙ, sizesₙ)
+                sendbuf   = VBuffer(lvlₙ.Md, sizesₙ)
             else
                 Mₗ        = scatterv_spm(Tv, Ti, nothing, nothing, comm)
             end
             Mdₗ     = MPI.Scatterv!(sendbuf, Vector{Tv}(undef, sizesₙ[myrank+1]), comm)
             Aₗ      = Aₙₗ
-            sizesₙ .= sizesₙ
+            sizes  .= sizesₙ
             Nₒ      = Nₒₙ
             perm    = permₙ
         else
             if myrank == root
-                perm_g  = MPI.Gatherv!(perm, VBuffer(Vector{Ti}(undef, size(lvl.A, 2)), sizes), comm)
-                lvl.A   = lvl.A[perm_g, perm_g]
-                lvl.A   = sparse(lvl.A')
-                lvl.A   = SparseMatrixCSC{Tv, Ti}(size(lvl.A, 1), size(lvl.A, 2), convert.(Ti, lvl.A.colptr), convert.(Ti, A.rowval), A.nzval)
-                A₀      = lu(A)
+                perm_g  = MPI.Gatherv!(perm, VBuffer(Vector{Ti}(undef,
+                                                                size(lvl.A,
+                                                                     2)),
+                                                                     sizes),
+                                                                     comm)
+                lvl.A  .= lvl.A[perm_g, perm_g]
+                lvl.A  .= sparse(lvl.A')
+                lvl.A  .= SparseMatrixCSC{Tv, Ti}(size(lvl.A, 1), size(lvl.A, 2),
+                                                  convert.(Ti, lvl.A.colptr),
+                                                  convert.(Ti, lvl.A.rowval),
+                                                  lvl.A.nzval)
+                A₀      = lu(lvl.A)
             else
                 perm  .+= sum(sizes[1:(myrank)])
                 MPI.Gatherv!(perm, nothing, comm)
             end
         end
     end
-    return AMG_data_MPI(levels, A₀, sort_idxₑ, permₑ)
+    return AMG_data_MPI(levels, A₀, root == myrank ? sort_idxₑ : nothing, permₑ)
 end
 
 function inject_solution!(amg::AMG_data_MPI{Tv, Ti}, b::Union{Vector{Tv}, Nothing}, comm::MPI.Comm) where {Tv, Ti}

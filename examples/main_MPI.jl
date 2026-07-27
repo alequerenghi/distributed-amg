@@ -9,16 +9,19 @@ function main(matrixfilename::String; N = 1000, N_AMG_iter = 22, ω = 1.0, θ = 
 	root = 0
 
 	if root == myrank
-        if endswith(matrixfilename, ".bin")
-            A = deserialize(matrixfilename)
-            A = sparse(-A')
-        else
-            A = Laplace_2D_9P(parse(Int, matrixfilename))
-        end
-        amg, perm = setup_MPI(A, comm; θ, ω, interpolation_flag)
-        println(typeof(amg))
+        amg_glob = deserialize("amg_laplace2d9p_1000000")
+        amg         = scatter_amg_MPI(amg_glob, comm)
+        # if endswith(matrixfilename, ".bin")
+        #     A = deserialize(matrixfilename)
+        #     A = sparse(-A')
+        # else
+        #     A = Laplace_2D_9P(parse(Int, matrixfilename))
+        # end
+        # amg = setup_MPI(A, comm; θ, ω, interpolation_flag)
+        # println(typeof(amg))
+        amg_glob    = nothing
     else
-        amg = setup_MPI(nothing, comm)
+        amg = scatter_amg_MPI(nothing, comm)
 	end
   # for i ∈ 0:MPI.Comm_size(comm)
   #     if MPI.Comm_rank(comm) == i
