@@ -1,4 +1,5 @@
 using Serialization
+using BenchmarkTools
 include("../AMG.jl")
 
 function main(matrixfile::String, θ=0.2, ω=1.0, interpolation_flag=2)
@@ -8,7 +9,7 @@ function main(matrixfile::String, θ=0.2, ω=1.0, interpolation_flag=2)
     t           = run(b, evals=1, seconds=300, samples=100)
     show(stdout, "text/plain", t)
     job_id      = get(ENV, "SLURM_JOB_ID", "local")
-    outfilename = "/u/aquerenghi/output_slurm/results$job_id.csv"
+    outfilename = joinpath(homedir(), "output_slurm/results$job_id.csv")
     matrixname  = occursin(".bin", matrixfile) ? "NACA$size_A" :  "Laplace_2D_9P$size_A"
     save_trials_result(t, outfilename, matrixname, size_A)
 
